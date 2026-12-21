@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#090D16">
+  <meta name="description" content="Pianoforte Blu Tenue — App interattiva da leggio per imparare e suonare il pianoforte con note a cascata su schermo nero.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Piano Blu Tenue">
+  <title>Pianoforte Blu Tenue</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script defer src="js/music.js"></script>
+  <script defer src="js/demos.js"></script>
+  <script defer src="js/midi-parser.js"></script>
+  <script defer src="js/storage.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <!-- ======================== VIEW: HOME / LIBRERIA ======================== -->
+  <section id="view-home" class="view active" aria-label="Libreria brani">
+    <div class="home-shell">
+      <header class="hero">
+        <div class="hero-brand">
+          <div class="mascot-frame">
+            <img src="mascot.png" alt="Mascotte Mind Flayer elegante blu tenue al pianoforte" width="96" height="96">
+          </div>
+          <div class="hero-text">
+            <div class="hero-kicker">Modalità Leggio &bull; Android &amp; iOS</div>
+            <h1>Pianoforte Blu Tenue</h1>
+            <p class="hero-sub">Appoggia lo smartphone o il tablet sul leggio, segui le note che cadono sul nero e suona a tuo ritmo.</p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button id="btn-open-add" class="btn btn-primary btn-lg" type="button">
+            <span class="btn-icon">+</span> Aggiungi Brano
+          </button>
+          <span class="version-pill">MVP v0.1.0</span>
+        </div>
+      </header>
+
+      <main class="home-content">
+        <div class="section-head">
+          <h2>Brani Demo Pronti</h2>
+          <span class="section-hint">Ideali per provare subito Wait &amp; Flow</span>
+        </div>
+        <div id="demo-grid" class="song-grid"></div>
+
+        <div class="section-head section-head-spaced">
+          <h2>I Miei Brani</h2>
+          <span id="user-count" class="section-hint">0 salvati</span>
+        </div>
+        <div id="user-grid" class="song-grid"></div>
+        <div id="user-empty" class="empty-card">
+          <p>Non hai ancora salvato brani personali.</p>
+          <button id="btn-empty-add" class="btn btn-secondary" type="button">Scrivi note o carica un MIDI</button>
+        </div>
+      </main>
+
+      <footer class="home-footer">
+        <span>Tip: su computer puoi anche suonare con la tastiera (<strong>A–K</strong> intorno al Do4).</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ======================== VIEW: EDITOR MANUALE ======================== -->
+  <section id="view-editor" class="view" aria-label="Editor manuale note">
+    <div class="editor-shell">
+      <header class="editor-topbar">
+        <button id="btn-editor-back" class="btn btn-ghost" type="button">← Libreria</button>
+        <h2 id="editor-title-heading">Nuovo Brano</h2>
+        <button id="btn-editor-save-play" class="btn btn-primary" type="button">Salva &amp; Suona</button>
+      </header>
+
+      <div class="editor-body">
+        <div class="panel editor-meta-panel">
+          <div class="form-grid">
+            <label class="field">
+              <span>Titolo del brano</span>
+              <input id="ed-title" type="text" placeholder="Es. Melodia di prova" maxlength="80">
+            </label>
+            <label class="field">
+              <span>Autore / Note</span>
+              <input id="ed-artist" type="text" placeholder="Es. Personale" maxlength="80">
+            </label>
+            <label class="field field-sm">
+              <span>BPM (velocità)</span>
+              <input id="ed-bpm" type="number" min="40" max="220" value="108">
+            </label>
+            <label class="field field-sm">
+              <span>Tempo</span>
+              <select id="ed-timesig">
+                <option value="4/4">4/4</option>
+                <option value="3/4">3/4</option>
+                <option value="6/8">6/8</option>
+                <option value="3/8">3/8</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel step-entry-panel">
+          <div class="step-controls">
+            <div class="seg-group" role="group" aria-label="Mano attiva">
+              <button class="seg-btn active" type="button" data-ed-hand="right">Mano Destra</button>
+              <button class="seg-btn" type="button" data-ed-hand="left">Mano Sinistra</button>
+            </div>
+            <div class="dur-bar" role="group" aria-label="Durata nota">
+              <button class="chip-btn" type="button" data-dur="4">Semibreve (4)</button>
+              <button class="chip-btn" type="button" data-dur="2">Minima (2)</button>
+              <button class="chip-btn active" type="button" data-dur="1">Semiminima (1)</button>
+              <button class="chip-btn" type="button" data-dur="0.5">Croma (0.5)</button>
+              <button class="chip-btn" type="button" data-dur="0.25">Semicroma (0.25)</button>
+              <button id="btn-insert-rest" class="chip-btn chip-rest" type="button">+ Pausa</button>
+              <button id="btn-insert-bar" class="chip-btn chip-rest" type="button">+ |</button>
+            </div>
+          </div>
+
+          <p class="mini-kb-hint">Tocca i tasti qui sotto per inserire le note nella <strong id="ed-hand-label">Mano Destra</strong> (e ascoltarle):</p>
+          <div id="mini-keyboard-wrap" class="mini-kb-wrap">
+            <div id="mini-keyboard" class="mini-kb" role="group" aria-label="Mini tastiera step-entry"></div>
+          </div>
+        </div>
+
+        <div class="panel editor-text-panel">
+          <div class="text-cols">
+            <label class="field">
+              <span class="hand-label-right">Note Mano Destra <small id="ed-rh-stats"></small></span>
+              <textarea id="ed-rh" rows="5" placeholder="Es: Mi4 Mi4 Fa4 Sol4 | Sol4 Fa4 Mi4 Re4 | Do4 Do4 Re4 Mi4 | Mi4(1.5) Re4(0.5) Re4(2)"></textarea>
+            </label>
+            <label class="field">
+              <span class="hand-label-left">Note Mano Sinistra <small id="ed-lh-stats"></small></span>
+              <textarea id="ed-lh" rows="5" placeholder="Es: [Do3+Mi3+Sol3](4) | [Sol2+Si2+Re3](4)"></textarea>
+            </label>
+          </div>
+
+          <label class="field field-lyrics">
+            <span>Testo Karaoke opzionale <small>(formato: <code>secondo: frase</code>, una per riga)</small></span>
+            <textarea id="ed-lyrics" rows="3" placeholder="0: Ecco la prima riga&#10;3.5: Ecco la seconda riga"></textarea>
+          </label>
+
+          <details class="syntax-help">
+            <summary>Guida rapida sintassi note</summary>
+            <ul>
+              <li>Puoi scrivere sia in <strong>italiano</strong> (<code>Do4 Re4 Mi4 Fa4 Sol4 La4 Si4</code>) sia in <strong>inglese</strong> (<code>C4 D4 E4 F4 G4 A4 B4</code>).</li>
+              <li>Alterazioni: <code>#</code> (diesis, es. <code>Do#4</code>) e <code>b</code> (bemolle, es. <code>Sib3</code>).</li>
+              <li>Durata in battiti tra parentesi: <code>Mi4(2)</code> = minima, <code>Sol4(0.5)</code> = croma, <code>Re4(1.5)</code> = puntata. Senza parentesi vale <code>1</code> (semiminima).</li>
+              <li>Accordi tra quadre: <code>[Do4+Mi4+Sol4](2)</code>. Pause: <code>P</code> o <code>P(2)</code>. Le barre <code>|</code> servono solo a separare visivamente.</li>
+            </ul>
+          </details>
+
+          <div id="ed-errors" class="editor-errors hidden" role="alert"></div>
+
+          <div class="editor-actions">
+            <button id="btn-ed-preview" class="btn btn-secondary" type="button">▶ Ascolta Anteprima</button>
+            <button id="btn-ed-clear" class="btn btn-ghost" type="button">Pulisci</button>
+            <span class="spacer"></span>
+            <button id="btn-ed-save" class="btn btn-secondary" type="button">Salva in Libreria</button>
+            <button id="btn-ed-save-play-bottom" class="btn btn-primary" type="button">Salva &amp; Suona</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== VIEW: PALCO PLAY (NERO) ======================== -->
+  <section id="view-play" class="view view-play" aria-label="Esecuzione pianoforte">
+    <canvas id="piano-canvas"></canvas>
+
+    <!-- Barra superiore discreta / auto-hide -->
+    <div id="play-topbar" class="play-topbar">
+      <div class="play-top-left">
+        <button id="btn-play-back" class="icon-btn" type="button" aria-label="Torna alla libreria" title="Torna alla libreria">←</button>
+        <div class="play-title-wrap">
+          <div id="play-song-title" class="play-song-title">Brano</div>
+          <div class="play-time-row">
+            <span id="play-time-now">0:00</span>
+            <input id="play-seek" type="range" min="0" max="100" step="0.05" value="0" aria-label="Avanzamento brano">
+            <span id="play-time-total">0:00</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="play-top-right">
+        <div class="mode-toggle" role="group" aria-label="Modalità di studio">
+          <button id="btn-mode-wait" class="mode-btn active" type="button" data-mode="wait">WAIT</button>
+          <button id="btn-mode-flow" class="mode-btn" type="button" data-mode="flow">FLOW</button>
+        </div>
+        <button id="btn-play-restart" class="icon-btn" type="button" aria-label="Ricomincia" title="Ricomincia">↺</button>
+        <button id="btn-play-toggle" class="btn-play-main" type="button" aria-label="Play o Pausa">▶</button>
+        <select id="play-speed" class="play-select" aria-label="Velocità di riproduzione">
+          <option value="0.5">50%</option>
+          <option value="0.65">65%</option>
+          <option value="0.75">75%</option>
+          <option value="0.85">85%</option>
+          <option value="1" selected>100%</option>
+          <option value="1.25">125%</option>
+        </select>
+        <span id="play-input-badge" class="input-badge" title="Sorgente input attiva">TOUCH</span>
+        <button id="btn-drawer-toggle" class="icon-btn" type="button" aria-label="Mixer e opzioni" title="Mixer e opzioni">⚙</button>
+      </div>
+    </div>
+
+    <!-- Bottone minimal per mostrare la barra quando nascosta -->
+    <button id="play-reveal-handle" class="play-reveal-handle hidden" type="button" aria-label="Mostra controlli">☰</button>
+
+    <!-- Testo karaoke lieve -->
+    <div id="play-lyrics" class="play-lyrics hidden"></div>
+
+    <!-- Pill di stato Wait / Combo -->
+    <div id="play-status-pill" class="play-status-pill hidden"></div>
+
+    <!-- Avviso discreto se telefono verticale stretto -->
+    <div id="rotate-hint" class="rotate-hint hidden">
+      <span>Ruota in orizzontale per la modalità leggio</span>
+      <button id="btn-dismiss-rotate" type="button" aria-label="Chiudi suggerimento">×</button>
+    </div>
+
+    <!-- Overlay Count-in -->
+    <div id="countin-overlay" class="countin-overlay hidden" aria-hidden="true">3</div>
+
+    <!-- Pannello rapido Mixer & Opzioni Leggio -->
+    <aside id="play-drawer" class="play-drawer hidden" aria-label="Mixer e opzioni leggio">
+      <div class="drawer-head">
+        <h3>Mixer &amp; Leggio</h3>
+        <button id="btn-drawer-close" class="icon-btn" type="button" aria-label="Chiudi pannello">×</button>
+      </div>
+
+      <div class="drawer-section">
+        <label class="slider-row">
+          <span>Piano Guida</span>
+          <input id="vol-guide" type="range" min="0" max="1" step="0.05" value="0.75">
+          <output id="vol-guide-val">75%</output>
+        </label>
+        <label class="slider-row">
+          <span>Tuo Piano</span>
+          <input id="vol-user" type="range" min="0" max="1" step="0.05" value="0.9">
+          <output id="vol-user-val">90%</output>
+        </label>
+        <label class="slider-row">
+          <span>Metronomo</span>
+          <input id="vol-metro" type="range" min="0" max="1" step="0.05" value="0">
+          <output id="vol-metro-val">0%</output>
+        </label>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label">Mano da studiare</div>
+        <div class="option-grid option-grid-3" id="opt-hand">
+          <button class="opt-btn active" type="button" data-val="both">Entrambe</button>
+          <button class="opt-btn" type="button" data-val="right">Solo DX</button>
+          <button class="opt-btn" type="button" data-val="left">Solo SX</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label">Estensione Tastiera</div>
+        <div class="option-grid option-grid-2" id="opt-range">
+          <button class="opt-btn active" type="button" data-val="auto">Auto (Brano)</button>
+          <button class="opt-btn" type="button" data-val="2oct">2 Ottave (Touch)</button>
+          <button class="opt-btn" type="button" data-val="4oct">4 Ottave (Leggio)</button>
+          <button class="opt-btn" type="button" data-val="5oct">5 Ottave</button>
+          <button class="opt-btn" type="button" data-val="88">88 Tasti (Tablet)</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label">Etichette Tasti</div>
+        <div class="option-grid option-grid-4" id="opt-labels">
+          <button class="opt-btn active" type="button" data-val="it">Do Re</button>
+          <button class="opt-btn" type="button" data-val="en">C D</button>
+          <button class="opt-btn" type="button" data-val="c4">Do4</button>
+          <button class="opt-btn" type="button" data-val="off">Off</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label">Colori delle Note</div>
+        <div class="option-grid option-grid-2" id="opt-colors">
+          <button class="opt-btn active" type="button" data-val="hand">Mano DX / SX</button>
+          <button class="opt-btn" type="button" data-val="pitch">Per Nota</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <label class="toggle-row">
+          <span>Count-in iniziale (3-2-1)</span>
+          <input id="opt-countin" type="checkbox">
+        </label>
+        <div class="drawer-note">
+          <button id="btn-connect-midi" class="btn btn-secondary btn-sm hidden" type="button">Collega Tastiera USB / BT MIDI</button>
+          <p id="midi-status-text" class="midi-hint">Input microfono per piano acustico in arrivo nella Fase 2.</p>
+          <p class="pc-hint">Su PC: tasti <code>A W S E D F T G Y H U J K</code> (<code>Z</code>/<code>X</code> sposta ottava).</p>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ======================== MODAL: AGGIUNGI BRANO ======================== -->
+  <div id="modal-add" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-title">
+    <div class="modal-backdrop" data-close-modal="modal-add"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-add-title">Aggiungi un Brano</h3>
+        <button class="icon-btn" type="button" data-close-modal="modal-add" aria-label="Chiudi">×</button>
+      </div>
+      <div class="add-grid">
+        <button id="add-manual" class="add-card" type="button">
+          <span class="add-emoji">⌨</span>
+          <strong>Scrivi le Note</strong>
+          <small>Editor rapido Do/Re/Mi o tocco sulla mini-tastiera</small>
+        </button>
+        <button id="add-midi" class="add-card" type="button">
+          <span class="add-emoji">🎼</span>
+          <strong>Carica Spartito MIDI</strong>
+          <small>Importa file .mid, .midi o .kar con precisione 100%</small>
+        </button>
+        <button id="add-json" class="add-card" type="button">
+          <span class="add-emoji">📦</span>
+          <strong>Importa Backup JSON</strong>
+          <small>Ripristina un brano .piano.json esportato</small>
+        </button>
+        <div class="add-card add-card-soon">
+          <span class="add-emoji">🎤</span>
+          <strong>Audio Karaoke &amp; Foto OMR</strong>
+          <small>In arrivo in Fase 2 (voce + microfono piano reale) e Fase 5 (foto spartiti)</small>
+        </div>
+      </div>
+      <input id="file-midi-input" type="file" accept=".mid,.midi,.kar,audio/midi,audio/x-midi" class="hidden">
+      <input id="file-json-input" type="file" accept=".json,application/json" class="hidden">
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: ANTEPRIMA MIDI ======================== -->
+  <div id="modal-midi-preview" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-midi-title">
+    <div class="modal-backdrop" data-close-modal="modal-midi-preview"></div>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <h3 id="modal-midi-title">Anteprima Spartito MIDI</h3>
+        <button class="icon-btn" type="button" data-close-modal="modal-midi-preview" aria-label="Chiudi">×</button>
+      </div>
+      <label class="field">
+        <span>Titolo</span>
+        <input id="midi-prev-title" type="text" maxlength="80">
+      </label>
+      <div id="midi-prev-info" class="midi-preview-info"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" type="button" data-close-modal="modal-midi-preview">Annulla</button>
+        <button id="btn-midi-confirm" class="btn btn-primary" type="button">Salva &amp; Suona</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: RIEPILOGO FINE BRANO ======================== -->
+  <div id="modal-summary" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-summary-title">
+    <div class="modal-backdrop" data-close-modal="modal-summary"></div>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <h3 id="modal-summary-title">Brano Completato!</h3>
+        <button class="icon-btn" type="button" data-close-modal="modal-summary" aria-label="Chiudi">×</button>
+      </div>
+      <div class="summary-stats">
+        <div class="stat-box">
+          <span class="stat-val" id="sum-accuracy">100%</span>
+          <span class="stat-lbl">Precisione</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val" id="sum-notes">0/0</span>
+          <span class="stat-lbl">Note Giuste</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val" id="sum-combo">0</span>
+          <span class="stat-lbl">Max Combo</span>
+        </div>
+      </div>
+      <p id="sum-mode-note" class="summary-note"></p>
+      <div class="modal-actions modal-actions-wrap">
+        <button id="btn-sum-home" class="btn btn-ghost" type="button">Libreria</button>
+        <button id="btn-sum-slower" class="btn btn-secondary" type="button">Rallenta -15%</button>
+        <button id="btn-sum-replay" class="btn btn-primary" type="button">Ripeti</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notifiche -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>

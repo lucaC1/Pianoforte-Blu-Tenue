@@ -1,0 +1,26 @@
+{
+  "name": "Pianoforte Blu Tenue",
+  "short_name": "Piano Blu Tenue",
+  "description": "App interattiva da leggio per imparare e suonare il pianoforte con note a cascata su schermo nero",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#090D16",
+  "lang": "it",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
