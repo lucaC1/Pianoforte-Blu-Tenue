@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'pbt-v010';
+const CACHE_NAME = 'pbt-v015';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const CORE_ASSETS = [
   './js/midi-parser.js',
   './js/storage.js',
   './js/audio.js',
+  './js/mic-detector.js',
   './js/renderer.js',
   './js/engine.js',
   './js/app.js'

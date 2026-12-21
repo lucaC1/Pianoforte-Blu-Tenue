@@ -1,8 +1,11 @@
-# Pianoforte Blu Tenue — Web App PWA (`app/` — `v0.1.0` MVP)
+# Pianoforte Blu Tenue — Web App PWA (`app/` — `v0.1.5`)
 
 Web App statica **zero-dipendenze** installabile su schermata Home (**Android** e **iPhone/iPad**), ottimizzata per la **Modalità Leggio** su pianoforte reale.
 
-## Funzionalità incluse (`v0.1.0`)
+## Funzionalità incluse (`v0.1.5`)
+- **Microfono Piano Reale (senza cavi):** pulsante `🎤 MIC` nella barra Play con calibrazione rumore `0.6s`, rilevamento **accordi e ribattuti** in `WAIT` mode (FFT armonica) + **pitch libero** (YIN/autocorrelazione), anti-feedback automatico, slider sensibilità e riduzione eco opzionale.
+- **Note di Fuoco Sceniche (`<canvas>` 60fps):** sfondo nero OLED `#000000` con barre infuocate animate (lingue di fiamma, nucleo incandescente, braci e scintille all'impatto). 3 stili: **Fuoco Vivo**, **Blu Tenue** e **Per Nota**.
+- **Schermo Intero (`⛶`):** Fullscreen nativo su Android/PC + Vista Pulita su iPhone Safari.
 - **Libreria con 4 brani demo pronti:** *Inno alla Gioia*, *Per Elisa*, *Tanti Auguri a Te* (con testi karaoke) e *Preludio in Do Maggiore (BWV 846 — Estratto)*.
 - **Palco Nero OLED (`#000000`) a 60fps (`<canvas>`):** note a cascata proporzionali alla durata, tastiera interattiva multi-touch, **marcatore `Do4`** in blu tenue, auto-zoom per smartphone/tablet e `Screen Wake Lock`.
 - **Modalità `WAIT` e `FLOW`:** si ferma sulla nota o accordo atteso oppure scorre continuamente con feedback e riepilogo finale.
@@ -19,7 +22,8 @@ Web App statica **zero-dipendenze** installabile su schermata Home (**Android** 
 - `js/midi-parser.js`: parser binario Standard MIDI File (Type 0 e Type 1).
 - `js/storage.js`: salvataggio locale brani, preferenze e statistiche.
 - `js/audio.js`: sintetizzatore pianoforte multi-armonico Web Audio con bus separati e metronomo.
-- `js/renderer.js`: motore grafico `<canvas>` 60fps per cascata e tastiera adattiva.
+- `js/mic-detector.js`: ascolto live dal pianoforte reale via microfono (FFT armonica per `WAIT`/accordi + YIN pitch detection, zero cavi).
+- `js/renderer.js`: motore grafico `<canvas>` 60fps con note di fuoco animate e tastiera adattiva.
 - `js/engine.js`: Master Clock `AudioContext.currentTime`, `Wait`/`Flow`, input touch/PC/Web MIDI e Wake Lock.
 - `js/app.js`: controller UI e Service Worker.
 

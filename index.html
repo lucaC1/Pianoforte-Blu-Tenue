@@ -20,6 +20,7 @@
   <script defer src="js/midi-parser.js"></script>
   <script defer src="js/storage.js"></script>
   <script defer src="js/audio.js"></script>
+  <script defer src="js/mic-detector.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/engine.js"></script>
   <script defer src="js/app.js"></script>
@@ -43,7 +44,7 @@
           <button id="btn-open-add" class="btn btn-primary btn-lg" type="button">
             <span class="btn-icon">+</span> Aggiungi Brano
           </button>
-          <span class="version-pill">MVP v0.1.0</span>
+          <span class="version-pill">v0.1.5</span>
         </div>
       </header>
 
@@ -204,6 +205,12 @@
           <option value="1" selected>100%</option>
           <option value="1.25">125%</option>
         </select>
+        <button id="btn-mic-toggle" class="mic-btn" type="button" aria-label="Attiva o disattiva microfono per pianoforte reale" title="Microfono piano reale (senza cavi)">
+          <span class="mic-icon">🎤</span>
+          <span class="mic-txt">MIC</span>
+          <span class="mic-meter"><span id="mic-meter-fill"></span></span>
+        </button>
+        <button id="btn-fullscreen" class="icon-btn" type="button" aria-label="Schermo intero" title="Schermo intero">⛶</button>
         <span id="play-input-badge" class="input-badge" title="Sorgente input attiva">TOUCH</span>
         <button id="btn-drawer-toggle" class="icon-btn" type="button" aria-label="Mixer e opzioni" title="Mixer e opzioni">⚙</button>
       </div>
@@ -283,9 +290,25 @@
       </div>
 
       <div class="drawer-section">
-        <div class="drawer-label">Colori delle Note</div>
-        <div class="option-grid option-grid-2" id="opt-colors">
-          <button class="opt-btn active" type="button" data-val="hand">Mano DX / SX</button>
+        <div class="drawer-label">Microfono (Piano Reale senza cavi)</div>
+        <button id="btn-drawer-mic" class="btn btn-secondary btn-sm" type="button">🎤 Attiva Microfono</button>
+        <label class="slider-row">
+          <span>Sensibilità</span>
+          <input id="mic-sens" type="range" min="0.5" max="2" step="0.1" value="1">
+          <output id="mic-sens-val">100%</output>
+        </label>
+        <label class="toggle-row">
+          <span>Riduzione eco (solo se serve)</span>
+          <input id="opt-mic-echo" type="checkbox">
+        </label>
+        <p class="midi-hint">Tienilo su <strong>OFF</strong> per sentire meglio il piano acustico; su <strong>ON</strong> se tieni il volume guida alto.</p>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label">Stile Fiamme &amp; Colori</div>
+        <div class="option-grid option-grid-3" id="opt-colors">
+          <button class="opt-btn active" type="button" data-val="fire-classic">Fuoco Vivo</button>
+          <button class="opt-btn" type="button" data-val="fire-blue">Blu Tenue</button>
           <button class="opt-btn" type="button" data-val="pitch">Per Nota</button>
         </div>
       </div>
@@ -295,9 +318,10 @@
           <span>Count-in iniziale (3-2-1)</span>
           <input id="opt-countin" type="checkbox">
         </label>
+        <button id="btn-drawer-fullscreen" class="btn btn-ghost btn-sm" type="button">⛶ Attiva / Esci Schermo Intero</button>
         <div class="drawer-note">
           <button id="btn-connect-midi" class="btn btn-secondary btn-sm hidden" type="button">Collega Tastiera USB / BT MIDI</button>
-          <p id="midi-status-text" class="midi-hint">Input microfono per piano acustico in arrivo nella Fase 2.</p>
+          <p id="midi-status-text" class="midi-hint">Microfono attivo su HTTPS (GitHub Pages) senza alcun cavo.</p>
           <p class="pc-hint">Su PC: tasti <code>A W S E D F T G Y H U J K</code> (<code>Z</code>/<code>X</code> sposta ottava).</p>
         </div>
       </div>

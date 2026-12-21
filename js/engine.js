@@ -49,6 +49,13 @@
       this.wakeLock = null;
       this.midiAccess = null;
       this.midiConnected = false;
+      this.mic = PBT.MicDetector ? new PBT.MicDetector({
+        onNoteOn: (midi, vel) => this.handleUserNoteOn(midi, vel, 'mic'),
+        onNoteOff: (midi) => this.handleUserNoteOff(midi, 'mic'),
+        onLevel: (lvl) => { if (this.cb.onMicLevel) this.cb.onMicLevel(lvl); },
+        onStateChange: (active, calibrating) => { if (this.cb.onMicState) this.cb.onMicState(active, calibrating); },
+        onHeard: (midi) => { if (this.cb.onMicHeard) this.cb.onMicHeard(midi); }
+      }) : null;
 
       this.bindInputs();
       this.startLoop();
@@ -162,6 +169,7 @@
         this.requestWakeLock();
       } else {
         this.pause();
+        this.stopMic();
         this.audio.stopAll();
         this.releaseWakeLock();
       }
@@ -342,7 +350,10 @@
 
     handleUserNoteOn(midi, velocity = 0.85, source = 'touch') {
       this.pressedMidis.add(midi);
-      this.audio.noteOn(midi, velocity, 'user');
+      // Avoid audio feedback loop: when listening via mic the real piano already sounds!
+      if (source !== 'mic') {
+        this.audio.noteOn(midi, velocity, 'user');
+      }
 
       if (!this.song) return;
 
@@ -355,7 +366,7 @@
           if (step.midis.has(midi)) {
             this.matchedInCurrentStep.add(midi);
             this.waitingMidis.delete(midi);
-            this.renderer.spawnHitEffect(midi, '#7DD3FC');
+            this.renderer.spawnHitEffect(midi, source === 'mic' ? '#FDE047' : '#FB923C');
             if (!this.scoredNoteIds.has(`${this.stepIndex}_${midi}`)) {
               this.scoredNoteIds.add(`${this.stepIndex}_${midi}`);
               this.correctCount++;
@@ -417,9 +428,11 @@
       void source;
     }
 
-    handleUserNoteOff(midi) {
+    handleUserNoteOff(midi, source = 'touch') {
       this.pressedMidis.delete(midi);
-      this.audio.noteOff(midi);
+      if (source !== 'mic') {
+        this.audio.noteOff(midi);
+      }
     }
 
     formatWaitingNames(midiSet) {
@@ -545,6 +558,10 @@
         }
       }
 
+      if (this.mic) {
+        this.mic.setExpectedMidis(this.mode === 'wait' && this.waitingMidis.size > 0 ? this.waitingMidis : null);
+      }
+
       if (this.active) {
         this.renderer.render({
           song: this.song,
@@ -625,6 +642,34 @@
       }
     }
 
+    isMicActive() {
+      return !!(this.mic && this.mic.isActive());
+    }
+
+    setMicOptions(opts) {
+      if (this.mic) this.mic.setOptions(opts);
+    }
+
+    async startMic() {
+      if (!this.mic) {
+        return { ok: false, message: 'Modulo microfono non disponibile.' };
+      }
+      return this.mic.start();
+    }
+
+    stopMic() {
+      if (this.mic) this.mic.stop();
+    }
+
+    async toggleMic() {
+      if (this.isMicActive()) {
+        this.stopMic();
+        return { ok: true, active: false, message: 'Microfono disattivato.' };
+      }
+      const res = await this.startMic();
+      return { ...res, active: !!res.ok };
+    }
+
     getState() {
       return {
         isPlaying: this.isPlaying,
@@ -632,12 +677,14 @@
         duration: this.duration,
         mode: this.mode,
         speed: this.speed,
+        micActive: this.isMicActive(),
         waitingMidis: [...this.waitingMidis]
       };
     }
 
     destroy() {
       if (this.rafId) cancelAnimationFrame(this.rafId);
+      this.stopMic();
       this.releaseWakeLock();
       this.audio.stopAll();
     }

@@ -330,6 +330,10 @@
   }
 
   function applyPrefsToUiAndEngine() {
+    // Migrate legacy v0.1.0 'hand' colorMode to dramatic 'fire-classic'
+    if (prefs.colorMode === 'hand') {
+      prefs = S.savePrefs({ colorMode: 'fire-classic' });
+    }
     engine.setMode(prefs.mode);
     engine.setSpeed(prefs.speed);
     engine.setOptions({
@@ -338,6 +342,10 @@
       labelStyle: prefs.labelStyle,
       colorMode: prefs.colorMode,
       countIn: prefs.countIn
+    });
+    engine.setMicOptions({
+      sensitivity: prefs.micSensitivity,
+      echoCancel: prefs.micEchoCancel
     });
     audio.setGuideVolume(prefs.guideVolume);
     audio.setUserVolume(prefs.userVolume);
@@ -354,11 +362,85 @@
     $('vol-metro').value = prefs.metroVolume;
     $('vol-metro-val').textContent = `${Math.round(prefs.metroVolume * 100)}%`;
     $('opt-countin').checked = !!prefs.countIn;
+    $('mic-sens').value = prefs.micSensitivity;
+    $('mic-sens-val').textContent = `${Math.round(prefs.micSensitivity * 100)}%`;
+    $('opt-mic-echo').checked = !!prefs.micEchoCancel;
 
     markOptGroup('opt-hand', prefs.handFilter);
     markOptGroup('opt-range', prefs.rangePreset);
     markOptGroup('opt-labels', prefs.labelStyle);
     markOptGroup('opt-colors', prefs.colorMode);
+  }
+
+  function isFullscreenActive() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function updateFullscreenButton() {
+    const active = isFullscreenActive();
+    const btn = $('btn-fullscreen');
+    if (btn) {
+      btn.textContent = active ? '⤡' : '⛶';
+      btn.title = active ? 'Esci da schermo intero' : 'Schermo intero';
+    }
+  }
+
+  async function toggleFullscreen() {
+    const docEl = document.documentElement;
+    if (isFullscreenActive()) {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exitFn) {
+        try { await exitFn.call(document); } catch (_) {}
+      }
+      updateFullscreenButton();
+      return;
+    }
+
+    const reqFn = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (reqFn) {
+      try {
+        await reqFn.call(docEl);
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+        updateFullscreenButton();
+        return;
+      } catch (_) {}
+    }
+
+    // Fallback for iPhone Safari (no Fullscreen API): hide controls for clean cinema view
+    $('play-drawer').classList.add('hidden');
+    $('play-topbar').classList.add('faded');
+    $('play-reveal-handle').classList.remove('hidden');
+    showToast('Vista pulita attiva! Su iPhone aggiungi alla Home per il vero schermo intero.', 3200);
+  }
+
+  function updateInputBadge(micActive, calibrating) {
+    const badge = $('play-input-badge');
+    const micBtn = $('btn-mic-toggle');
+    const drawerMic = $('btn-drawer-mic');
+    if (micActive) {
+      badge.textContent = calibrating ? 'CAL...' : 'MIC';
+      badge.classList.remove('is-midi');
+      badge.classList.add('is-mic');
+      micBtn.classList.add('active');
+      micBtn.classList.toggle('calibrating', !!calibrating);
+      drawerMic.textContent = '⏹ Disattiva Microfono';
+      drawerMic.classList.add('btn-mic-active');
+    } else if (engine && engine.isMidiConnected()) {
+      badge.textContent = 'MIDI';
+      badge.classList.remove('is-mic');
+      badge.classList.add('is-midi');
+      micBtn.classList.remove('active', 'calibrating');
+      drawerMic.textContent = '🎤 Attiva Microfono';
+      drawerMic.classList.remove('btn-mic-active');
+    } else {
+      badge.textContent = 'TOUCH';
+      badge.classList.remove('is-midi', 'is-mic');
+      micBtn.classList.remove('active', 'calibrating');
+      drawerMic.textContent = '🎤 Attiva Microfono';
+      drawerMic.classList.remove('btn-mic-active');
+    }
   }
 
   function markOptGroup(containerId, val) {
@@ -440,17 +522,32 @@
         showTopbar();
       },
       onMidiChange(count) {
-        const badge = $('play-input-badge');
         const txt = $('midi-status-text');
+        updateInputBadge(engine.isMicActive(), false);
         if (count > 0) {
-          badge.textContent = 'MIDI';
-          badge.classList.add('is-midi');
           txt.textContent = `${count} tastiera/e MIDI collegata/e.`;
           showToast('Tastiera MIDI collegata!');
         } else {
-          badge.textContent = 'TOUCH';
-          badge.classList.remove('is-midi');
           txt.textContent = 'Nessuna tastiera MIDI rilevata.';
+        }
+      },
+      onMicState(active, calibrating) {
+        updateInputBadge(active, calibrating);
+        if (active && !calibrating) {
+          showToast('Microfono pronto! Suona il pianoforte reale.', 2400);
+        }
+      },
+      onMicLevel(lvl) {
+        const fill = $('mic-meter-fill');
+        if (fill) fill.style.width = `${Math.round(lvl * 100)}%`;
+      },
+      onMicHeard(midi) {
+        // Subtle live confirmation when microphone picks up a piano note while not already showing error/match
+        if (engine.mode === 'wait' && engine.waitingMidis.size > 0) return;
+        const pill = $('play-status-pill');
+        if (pill) {
+          pill.textContent = `🎤 Sento: ${M.midiToName(midi, 'it', true)}`;
+          pill.className = 'play-status-pill is-good';
         }
       },
       onComplete(stats) {
@@ -663,6 +760,33 @@
     $('opt-countin').addEventListener('change', (e) => {
       prefs = S.savePrefs({ countIn: e.target.checked });
       engine.setOptions({ countIn: e.target.checked });
+    });
+
+    const handleMicClick = async () => {
+      audio.unlock();
+      const res = await engine.toggleMic();
+      showToast(res.message, res.ok ? 2400 : 3800);
+      resetTopbarFadeTimer();
+    };
+    $('btn-mic-toggle').addEventListener('click', handleMicClick);
+    $('btn-drawer-mic').addEventListener('click', handleMicClick);
+    $('btn-fullscreen').addEventListener('click', toggleFullscreen);
+    $('btn-drawer-fullscreen').addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', updateFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+
+    $('mic-sens').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value) || 1;
+      $('mic-sens-val').textContent = `${Math.round(val * 100)}%`;
+      prefs = S.savePrefs({ micSensitivity: val });
+      engine.setMicOptions({ sensitivity: val });
+    });
+    $('opt-mic-echo').addEventListener('change', (e) => {
+      prefs = S.savePrefs({ micEchoCancel: e.target.checked });
+      engine.setMicOptions({ echoCancel: e.target.checked });
+      if (engine.isMicActive()) {
+        showToast('Riattiva il microfono per applicare la riduzione eco.', 2800);
+      }
     });
 
     $('btn-connect-midi').addEventListener('click', async () => {

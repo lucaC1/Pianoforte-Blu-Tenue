@@ -16,8 +16,10 @@
     handFilter: 'both',
     rangePreset: 'auto',
     labelStyle: 'it',
-    colorMode: 'hand',
-    countIn: false
+    colorMode: 'fire-classic',
+    countIn: false,
+    micSensitivity: 1.0,
+    micEchoCancel: false
   };
 
   function readJson(key, fallback) {
