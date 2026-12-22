@@ -114,7 +114,7 @@
     const dur = M.formatTime(M.getSongDuration(song));
     const stats = S.getStats(song.id);
     const hasLyrics = song.lyrics && song.lyrics.length > 0;
-    const hasKaraoke = !!(song.karaokeAudio && song.karaokeAudio.blobKey);
+    const hasKaraoke = !!(song.karaokeAudio && (song.karaokeAudio.blobKey || song.karaokeAudio.url));
     const badgeClass = isDemo ? 'badge-demo' : (song.sourceType === 'midi' ? 'badge-midi' : (song.sourceType === 'audio' ? 'badge-audio' : 'badge-manual'));
     const badgeText = isDemo ? (song.level || 'Demo') : (song.sourceType === 'midi' ? 'MIDI' : (song.sourceType === 'audio' ? 'Audio' : 'Manuale'));
 
@@ -782,11 +782,39 @@
     box.classList.remove('hidden');
   }
 
+  async function probeLocalBridge() {
+    const candidates = [];
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      candidates.push(location.origin);
+    }
+    if (!candidates.includes('http://127.0.0.1:8000')) {
+      candidates.push('http://127.0.0.1:8000');
+    }
+    for (const candidate of candidates) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 1400) : null;
+      try {
+        const resp = await fetch(`${candidate}/api/health`, ctrl ? { signal: ctrl.signal } : undefined);
+        if (resp.ok) {
+          const ct = resp.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const data = await resp.json().catch(() => ({}));
+            if (data && data.ok) return { url: candidate, supports: data.supports || ['suno', 'youtube'] };
+          }
+        }
+      } catch (_) {}
+      finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    return null;
+  }
+
   async function handleAnalyzeLink() {
     const raw = $('audio-link-input').value.trim();
     const parsed = PBT.audioTranscriber.parseMediaUrl(raw);
-    const bridge = ($('bridge-url-input').value.trim() || prefs.bridgeUrl || '').replace(/\/+$/, '');
-    if (bridge !== prefs.bridgeUrl) {
+    let bridge = ($('bridge-url-input').value.trim() || prefs.bridgeUrl || '').replace(/\/+$/, '');
+    if (bridge !== prefs.bridgeUrl && bridge) {
       prefs = S.savePrefs({ bridgeUrl: bridge });
     }
 
@@ -797,18 +825,51 @@
 
     $('link-feedback-box').classList.add('hidden');
 
-    // 1. If a bridge server is configured, try it first for Suno & YouTube
+    // Auto-detect same-origin or local Python bridge (and self-heal stale/wrong saved URLs!)
+    const tryAutoDetect = async () => {
+      const found = await probeLocalBridge();
+      if (found) {
+        bridge = found.url;
+        $('bridge-url-input').value = bridge;
+        prefs = S.savePrefs({ bridgeUrl: bridge });
+        $('bridge-status').textContent = `Rilevato automaticamente! (${found.supports.join(', ')})`;
+        return true;
+      }
+      return false;
+    };
+
+    if (!bridge) {
+      await tryAutoDetect();
+    }
+
+    // 1. If a bridge server is configured/detected, use it first for Suno & YouTube
     if (bridge) {
-      try {
+      const callBridge = async (baseUrl) => {
         setProgress(12, `Download da ${parsed.platform === 'youtube' ? 'YouTube' : 'Suno'} via server ponte...`);
-        const endpoint = parsed.platform === 'suno' ? `${bridge}/api/suno?url=${encodeURIComponent(parsed.cleanUrl)}` : `${bridge}/api/convert`;
-        const resp = parsed.platform === 'suno'
-          ? await fetch(endpoint)
-          : await fetch(endpoint, {
+        const endpoint = parsed.platform === 'suno' ? `${baseUrl}/api/suno?url=${encodeURIComponent(parsed.cleanUrl)}` : `${baseUrl}/api/convert`;
+        return parsed.platform === 'suno'
+          ? fetch(endpoint)
+          : fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: parsed.cleanUrl, mode: trMode, density: trDensity })
           });
+      };
+
+      try {
+        let resp;
+        try {
+          resp = await callBridge(bridge);
+        } catch (firstErr) {
+          // If saved URL was invalid (e.g. a pasted YouTube link), self-heal via auto-detect
+          const oldBridge = bridge;
+          const recovered = await tryAutoDetect();
+          if (recovered && bridge !== oldBridge) {
+            resp = await callBridge(bridge);
+          } else {
+            throw firstErr;
+          }
+        }
 
         if (resp.ok) {
           const ct = resp.headers.get('content-type') || '';
@@ -832,9 +893,44 @@
             return;
           }
         }
+
+        // Surface real bridge error clearly instead of hiding it behind the "no bridge" hint
+        let errDetail = `HTTP ${resp.status}`;
+        try {
+          const errJson = await resp.json();
+          if (errJson && (errJson.detail || errJson.error)) {
+            errDetail = String(errJson.detail || errJson.error);
+          }
+        } catch (_) {}
         $('audio-progress-wrap').classList.add('hidden');
-      } catch (_) {
+        showLinkFallback(`
+          <div><strong>Il server ponte ha risposto con un errore:</strong> ${errDetail}</div>
+          <div class="link-feedback-actions">
+            <button class="btn btn-primary btn-sm" type="button" id="fb-go-rec">🎙 Registra mentre la ascolti</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="fb-go-file">🎵 Ho già l’MP3</button>
+          </div>
+          <small style="color:var(--text-muted)">Controlla la finestra nera di <code>AVVIA_PONTE.bat</code> oppure riprova con un altro link.</small>
+        `);
+        const gf = $('fb-go-file');
+        const gr = $('fb-go-rec');
+        if (gf) gf.addEventListener('click', () => setImportTab('file'));
+        if (gr) gr.addEventListener('click', () => setImportTab('record'));
+        return;
+      } catch (netErr) {
         $('audio-progress-wrap').classList.add('hidden');
+        showLinkFallback(`
+          <div><strong>Impossibile contattare il server ponte</strong> (<code>${bridge}</code>).</div>
+          <div class="link-feedback-actions">
+            <button class="btn btn-primary btn-sm" type="button" id="fb-go-rec">🎙 Registra mentre la ascolti</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="fb-go-file">🎵 Ho già l’MP3</button>
+          </div>
+          <small style="color:var(--text-muted)">Assicurati che <code>AVVIA_PONTE.bat</code> sia aperto (dettaglio: ${String(netErr && netErr.message ? netErr.message : 'connessione bloccata')}).</small>
+        `);
+        const gf = $('fb-go-file');
+        const gr = $('fb-go-rec');
+        if (gf) gf.addEventListener('click', () => setImportTab('file'));
+        if (gr) gr.addEventListener('click', () => setImportTab('record'));
+        return;
       }
     }
 

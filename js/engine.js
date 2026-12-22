@@ -190,10 +190,14 @@
       this.updateLyric(0);
 
       let hasKaraoke = false;
-      if (song && song.karaokeAudio && song.karaokeAudio.blobKey && PBT.idbStore) {
-        const blob = await PBT.idbStore.getAudio(song.karaokeAudio.blobKey);
-        if (blob && this.song === song) {
-          hasKaraoke = this.audio.loadKaraokeBlob(blob);
+      if (song && song.karaokeAudio) {
+        if (song.karaokeAudio.blobKey && PBT.idbStore) {
+          const blob = await PBT.idbStore.getAudio(song.karaokeAudio.blobKey);
+          if (blob && this.song === song) {
+            hasKaraoke = this.audio.loadKaraokeBlob(blob);
+          }
+        } else if (song.karaokeAudio.url && this.song === song) {
+          hasKaraoke = this.audio.loadKaraokeUrl(song.karaokeAudio.url);
         }
       }
       if (this.cb.onKaraokeState) this.cb.onKaraokeState(hasKaraoke, this.karaokeOffsetMs);

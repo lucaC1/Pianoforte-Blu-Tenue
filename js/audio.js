@@ -15,6 +15,7 @@
       this.karaokeEl = null;
       this.karaokeSrcNode = null;
       this.karaokeUrl = null;
+      this.karaokeIsObjectUrl = false;
       this.karaokeLoaded = false;
       this.karaokePauseTimer = null;
       this.activeVoices = new Map(); // midi -> { stop() }
@@ -116,14 +117,14 @@
       }
     }
 
-    loadKaraokeBlob(blob) {
+    attachKaraokeElement(srcUrl, isObjectUrl) {
       this.clearKaraoke();
-      if (!blob) return false;
-      const url = URL.createObjectURL(blob);
-      this.karaokeUrl = url;
+      if (!srcUrl) return false;
+      this.karaokeUrl = srcUrl;
+      this.karaokeIsObjectUrl = !!isObjectUrl;
       const el = new Audio();
       el.preload = 'auto';
-      el.src = url;
+      el.src = srcUrl;
       el.preservesPitch = true;
       el.webkitPreservesPitch = true;
       el.mozPreservesPitch = true;
@@ -148,6 +149,22 @@
       return true;
     }
 
+    loadKaraokeBlob(blob) {
+      if (!blob) {
+        this.clearKaraoke();
+        return false;
+      }
+      return this.attachKaraokeElement(URL.createObjectURL(blob), true);
+    }
+
+    loadKaraokeUrl(url) {
+      if (!url) {
+        this.clearKaraoke();
+        return false;
+      }
+      return this.attachKaraokeElement(url, false);
+    }
+
     clearKaraoke() {
       if (this.karaokePauseTimer) {
         clearTimeout(this.karaokePauseTimer);
@@ -164,10 +181,11 @@
         try { this.karaokeSrcNode.disconnect(); } catch (_) {}
         this.karaokeSrcNode = null;
       }
-      if (this.karaokeUrl) {
+      if (this.karaokeUrl && this.karaokeIsObjectUrl) {
         try { URL.revokeObjectURL(this.karaokeUrl); } catch (_) {}
-        this.karaokeUrl = null;
       }
+      this.karaokeUrl = null;
+      this.karaokeIsObjectUrl = false;
       this.karaokeLoaded = false;
     }
 

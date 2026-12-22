@@ -1158,42 +1158,88 @@ button.add-card:hover {
   line-height: 1.5;
 }
 
+.modal-card-summary {
+  width: min(610px, 94vw);
+  padding: 22px;
+}
+
 .summary-mascot-wrap {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 14px;
+  gap: 18px;
+  margin-bottom: 18px;
 }
 .summary-mascot-img {
-  width: 108px;
-  height: 108px;
-  border-radius: 18px;
+  width: 176px;
+  height: 176px;
+  border-radius: 24px;
   object-fit: cover;
   flex-shrink: 0;
-  border: 2px solid rgba(124, 185, 232, 0.50);
-  box-shadow: 0 0 24px rgba(124, 185, 232, 0.28), 0 0 42px rgba(167, 139, 250, 0.16);
+  border: 3px solid rgba(124, 185, 232, 0.62);
+  box-shadow: 0 0 32px rgba(124, 185, 232, 0.36), 0 0 58px rgba(167, 139, 250, 0.22);
   background: var(--bg-deep);
+}
+.summary-quote-box {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .summary-quote {
   margin: 0;
-  padding: 10px 12px;
-  border-left: 3px solid var(--accent-blue);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: rgba(124, 185, 232, 0.08);
-  color: #E2E8F0;
-  font-size: 0.88rem;
+  padding: 14px 16px;
+  border-left: 4px solid var(--accent-blue);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: linear-gradient(135deg, rgba(124, 185, 232, 0.12), rgba(167, 139, 250, 0.08));
+  color: #F1F5F9;
+  font-size: clamp(1.08rem, 2.5vw, 1.24rem);
+  font-weight: 600;
   font-style: italic;
-  line-height: 1.44;
+  line-height: 1.48;
 }
-@media (max-width: 440px) {
+.summary-quote-sig {
+  text-align: right;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--accent-blue);
+  padding-right: 4px;
+}
+@media (max-width: 540px) {
   .summary-mascot-wrap {
     flex-direction: column;
     text-align: center;
   }
+  .summary-mascot-img {
+    width: 158px;
+    height: 158px;
+  }
   .summary-quote {
     border-left: none;
-    border-top: 3px solid var(--accent-blue);
-    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    border-top: 4px solid var(--accent-blue);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
+  .summary-quote-sig {
+    text-align: center;
+  }
+}
+@media (max-height: 460px) {
+  .modal-card-summary {
+    padding: 14px 18px;
+  }
+  .summary-mascot-wrap {
+    gap: 14px;
+    margin-bottom: 12px;
+  }
+  .summary-mascot-img {
+    width: 132px;
+    height: 132px;
+    border-radius: 18px;
+  }
+  .summary-quote {
+    font-size: 1.02rem;
+    padding: 10px 12px;
   }
 }
 

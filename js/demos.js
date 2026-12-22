@@ -140,5 +140,7 @@
     ].join(' ')
   });
 
-  PBT.demos = [innoAllaGioia, perElisa, tantiAuguri, bachPreludio];
+  PBT.demos = PBT.mindflayerSong
+    ? [PBT.mindflayerSong, innoAllaGioia, perElisa, tantiAuguri, bachPreludio]
+    : [innoAllaGioia, perElisa, tantiAuguri, bachPreludio];
 })(window);

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'pbt-v032';
+const CACHE_NAME = 'pbt-v035';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,19 +8,20 @@ const CORE_ASSETS = [
   './mascot.png',
   './icon-512.png',
   './apple-touch-icon.png',
-  './css/theme.css?v=0.3.2',
-  './css/app.css?v=0.3.2',
-  './js/music.js?v=0.3.2',
-  './js/demos.js?v=0.3.2',
-  './js/midi-parser.js?v=0.3.2',
-  './js/idb-store.js?v=0.3.2',
-  './js/audio-transcriber.js?v=0.3.2',
-  './js/storage.js?v=0.3.2',
-  './js/audio.js?v=0.3.2',
-  './js/mic-detector.js?v=0.3.2',
-  './js/renderer.js?v=0.3.2',
-  './js/engine.js?v=0.3.2',
-  './js/app.js?v=0.3.2'
+  './css/theme.css?v=0.3.5',
+  './css/app.css?v=0.3.5',
+  './js/music.js?v=0.3.5',
+  './js/song-mindflayer.js?v=0.3.5',
+  './js/demos.js?v=0.3.5',
+  './js/midi-parser.js?v=0.3.5',
+  './js/idb-store.js?v=0.3.5',
+  './js/audio-transcriber.js?v=0.3.5',
+  './js/storage.js?v=0.3.5',
+  './js/audio.js?v=0.3.5',
+  './js/mic-detector.js?v=0.3.5',
+  './js/renderer.js?v=0.3.5',
+  './js/engine.js?v=0.3.5',
+  './js/app.js?v=0.3.5'
 ];
 
 self.addEventListener('install', (event) => {

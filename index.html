@@ -13,19 +13,20 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="apple-touch-icon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="css/theme.css?v=0.3.2">
-  <link rel="stylesheet" href="css/app.css?v=0.3.2">
-  <script defer src="js/music.js?v=0.3.2"></script>
-  <script defer src="js/demos.js?v=0.3.2"></script>
-  <script defer src="js/midi-parser.js?v=0.3.2"></script>
-  <script defer src="js/idb-store.js?v=0.3.2"></script>
-  <script defer src="js/audio-transcriber.js?v=0.3.2"></script>
-  <script defer src="js/storage.js?v=0.3.2"></script>
-  <script defer src="js/audio.js?v=0.3.2"></script>
-  <script defer src="js/mic-detector.js?v=0.3.2"></script>
-  <script defer src="js/renderer.js?v=0.3.2"></script>
-  <script defer src="js/engine.js?v=0.3.2"></script>
-  <script defer src="js/app.js?v=0.3.2"></script>
+  <link rel="stylesheet" href="css/theme.css?v=0.3.5">
+  <link rel="stylesheet" href="css/app.css?v=0.3.5">
+  <script defer src="js/music.js?v=0.3.5"></script>
+  <script defer src="js/song-mindflayer.js?v=0.3.5"></script>
+  <script defer src="js/demos.js?v=0.3.5"></script>
+  <script defer src="js/midi-parser.js?v=0.3.5"></script>
+  <script defer src="js/idb-store.js?v=0.3.5"></script>
+  <script defer src="js/audio-transcriber.js?v=0.3.5"></script>
+  <script defer src="js/storage.js?v=0.3.5"></script>
+  <script defer src="js/audio.js?v=0.3.5"></script>
+  <script defer src="js/mic-detector.js?v=0.3.5"></script>
+  <script defer src="js/renderer.js?v=0.3.5"></script>
+  <script defer src="js/engine.js?v=0.3.5"></script>
+  <script defer src="js/app.js?v=0.3.5"></script>
 </head>
 <body>
   <!-- ======================== VIEW: HOME / LIBRERIA ======================== -->
@@ -46,7 +47,7 @@
           <button id="btn-open-add" class="btn btn-primary btn-lg" type="button">
             <span class="btn-icon">+</span> Aggiungi Brano
           </button>
-          <span class="version-pill">v0.3.2</span>
+          <span class="version-pill">v0.3.5</span>
         </div>
       </header>
 
@@ -522,14 +523,17 @@
   <!-- ======================== MODAL: RIEPILOGO FINE BRANO ======================== -->
   <div id="modal-summary" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-summary-title">
     <div class="modal-backdrop" data-close-modal="modal-summary"></div>
-    <div class="modal-card modal-card-sm">
+    <div class="modal-card modal-card-summary">
       <div class="modal-head">
         <h3 id="modal-summary-title">Brano Completato!</h3>
         <button class="icon-btn" type="button" data-close-modal="modal-summary" aria-label="Chiudi">×</button>
       </div>
       <div class="summary-mascot-wrap">
-        <img class="summary-mascot-img" src="mascot.png" alt="Mind Flayer elegante blu tenue al pianoforte" width="118" height="118">
-        <blockquote id="sum-quote" class="summary-quote"></blockquote>
+        <img class="summary-mascot-img" src="mascot.png" alt="Mind Flayer elegante blu tenue al pianoforte" width="176" height="176">
+        <div class="summary-quote-box">
+          <blockquote id="sum-quote" class="summary-quote"></blockquote>
+          <div class="summary-quote-sig">— Maestro Mind Flayer</div>
+        </div>
       </div>
       <div class="summary-stats">
         <div class="stat-box">
