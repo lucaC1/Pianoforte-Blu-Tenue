@@ -19,65 +19,92 @@
     ctx.closePath();
   }
 
-  // Dramatic fire palettes for falling notes
-  const FIRE_THEMES = {
-    rightClassic: {
-      core: '#FFFBEB',
-      inner: '#FDE047',
-      mid: '#F97316',
-      outer: '#DC2626',
-      tip: 'rgba(185, 28, 28, 0)',
-      glow: 'rgba(249, 115, 22, 0.55)',
-      ember: '#FDBA74',
-      keyFill: '#FB923C',
-      keyBlack: '#EA580C'
+  // Cinematic palettes inspired by Patrik Pietschmann (clean rounded luminous bars + nebula dust + white key bloom)
+  const VISUAL_THEMES = {
+    'pietschmann-blue': {
+      right: {
+        top: '#0284C7',
+        mid: '#38BDF8',
+        bottom: '#BAE6FD',
+        glow: 'rgba(56, 189, 248, 0.50)',
+        nebula: 'rgba(56, 189, 248, 1)',
+        dust: '#BAE6FD',
+        bloom: '#38BDF8',
+        keyTint: 'rgba(56, 189, 248, 0.72)'
+      },
+      left: {
+        top: '#6B21A8',
+        mid: '#9333EA',
+        bottom: '#D8B4FE',
+        glow: 'rgba(168, 85, 247, 0.52)',
+        nebula: 'rgba(147, 51, 234, 1)',
+        dust: '#E9D5FF',
+        bloom: '#A855F7',
+        keyTint: 'rgba(168, 85, 247, 0.72)'
+      }
     },
-    leftBlue: {
-      core: '#F0F9FF',
-      inner: '#BAE6FD',
-      mid: '#38BDF8',
-      outer: '#1D4ED8',
-      tip: 'rgba(29, 78, 216, 0)',
-      glow: 'rgba(56, 189, 248, 0.55)',
-      ember: '#7DD3FC',
-      keyFill: '#7DD3FC',
-      keyBlack: '#0284C7'
+    'pietschmann-violet': {
+      right: {
+        top: '#7E22CE',
+        mid: '#A855F7',
+        bottom: '#E9D5FF',
+        glow: 'rgba(192, 132, 252, 0.55)',
+        nebula: 'rgba(168, 85, 247, 1)',
+        dust: '#F3E8FF',
+        bloom: '#C084FC',
+        keyTint: 'rgba(168, 85, 247, 0.78)'
+      },
+      left: {
+        top: '#3730A3',
+        mid: '#6366F1',
+        bottom: '#C7D2FE',
+        glow: 'rgba(129, 140, 248, 0.50)',
+        nebula: 'rgba(99, 102, 241, 1)',
+        dust: '#E0E7FF',
+        bloom: '#818CF8',
+        keyTint: 'rgba(129, 140, 248, 0.72)'
+      }
     },
-    leftEmerald: {
-      core: '#ECFDF5',
-      inner: '#6EE7B7',
-      mid: '#10B981',
-      outer: '#047857',
-      tip: 'rgba(4, 120, 87, 0)',
-      glow: 'rgba(16, 185, 129, 0.55)',
-      ember: '#6EE7B7',
-      keyFill: '#34D399',
-      keyBlack: '#059669'
+    'fire-classic': {
+      right: {
+        top: '#B91C1C',
+        mid: '#F97316',
+        bottom: '#FDE047',
+        glow: 'rgba(249, 115, 22, 0.55)',
+        nebula: 'rgba(234, 88, 12, 1)',
+        dust: '#FED7AA',
+        bloom: '#FB923C',
+        keyTint: 'rgba(249, 115, 22, 0.76)'
+      },
+      left: {
+        top: '#1D4ED8',
+        mid: '#38BDF8',
+        bottom: '#BAE6FD',
+        glow: 'rgba(56, 189, 248, 0.50)',
+        nebula: 'rgba(14, 165, 233, 1)',
+        dust: '#E0F2FE',
+        bloom: '#7DD3FC',
+        keyTint: 'rgba(56, 189, 248, 0.72)'
+      }
     }
   };
 
-  function getFirePalette(note, colorMode) {
-    // Back-compat: map old 'hand' pref to 'fire-classic'
-    const mode = colorMode === 'hand' ? 'fire-classic' : colorMode;
-    if (mode === 'pitch') {
+  function getNotePalette(note, colorMode) {
+    if (colorMode === 'pitch') {
       const c = M.getNoteColor(note.midi, note.hand, 'pitch');
       return {
-        core: '#FFFFFF',
-        inner: c.glow,
+        top: c.fill,
         mid: c.fill,
-        outer: c.fill,
-        tip: 'rgba(0,0,0,0)',
+        bottom: c.glow,
         glow: c.glow,
-        ember: c.glow,
-        keyFill: c.fill,
-        keyBlack: c.fill
+        nebula: c.fill,
+        dust: '#FFFFFF',
+        bloom: c.fill,
+        keyTint: c.fill
       };
     }
-    if (mode === 'fire-blue') {
-      return note.hand === 'left' ? FIRE_THEMES.leftEmerald : FIRE_THEMES.leftBlue;
-    }
-    // Default: 'fire-classic' ("Fuoco Vivo": RH real fire, LH arcane powder-blue fire)
-    return note.hand === 'left' ? FIRE_THEMES.leftBlue : FIRE_THEMES.rightClassic;
+    const theme = VISUAL_THEMES[colorMode] || VISUAL_THEMES['pietschmann-blue'];
+    return note.hand === 'left' ? theme.left : theme.right;
   }
 
   class PianoRenderer {
@@ -91,19 +118,24 @@
       this.opts = {
         rangePreset: 'auto',
         labelStyle: 'it',
-        colorMode: 'fire-classic',
+        colorMode: 'pietschmann-blue',
         handFilter: 'both'
       };
 
-      this.minMidi = 48; // C3
-      this.maxMidi = 76; // E5
+      this.minMidi = 48;
+      this.maxMidi = 76;
       this.whiteKeys = [];
       this.blackKeys = [];
       this.keyByMidi = new Map();
       this.fallHeight = 264;
       this.kbHeight = 136;
       this.kbTop = 264;
-      this.particles = [];
+      this.kbFrameBottom = 10;
+
+      // Volumetric VFX pools (strict caps for smooth 60fps on mobile)
+      this.nebulaClouds = []; // max 34
+      this.stardust = []; // max 220
+      this.streaks = []; // max 60
       this.errorFlashes = new Map(); // midi -> expireMs
       this.hitFlashes = new Map(); // midi -> { expireMs, color }
       this.frameCount = 0;
@@ -113,7 +145,9 @@
 
     setOptions(opts) {
       this.opts = { ...this.opts, ...opts };
-      if (this.opts.colorMode === 'hand') this.opts.colorMode = 'fire-classic';
+      if (this.opts.colorMode === 'hand' || this.opts.colorMode === 'fire-blue') {
+        this.opts.colorMode = 'pietschmann-blue';
+      }
       this.buildKeyGeometry();
     }
 
@@ -164,10 +198,12 @@
       this.canvas.height = Math.round(h * dpr);
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      // Studio piano-roll ratio: generous black stage, clean full-width keyboard at bottom (no hands!)
       const isShortLandscape = h <= 430;
+      this.kbFrameBottom = isShortLandscape ? 6 : 12;
       const desiredKb = Math.round(h * (isShortLandscape ? 0.34 : 0.30));
-      this.kbHeight = Math.max(96, Math.min(210, desiredKb));
-      this.kbTop = h - this.kbHeight;
+      this.kbHeight = Math.max(92, Math.min(200, desiredKb));
+      this.kbTop = h - this.kbHeight - this.kbFrameBottom;
       this.fallHeight = this.kbTop;
 
       this.buildKeyGeometry();
@@ -185,8 +221,8 @@
       if (whiteCount < 1) return;
 
       const whiteW = this.width / whiteCount;
-      const blackW = whiteW * 0.62;
-      const blackH = this.kbHeight * 0.62;
+      const blackW = whiteW * 0.60;
+      const blackH = this.kbHeight * 0.63;
 
       let wi = 0;
       for (let m = this.minMidi; m <= this.maxMidi; m++) {
@@ -225,7 +261,7 @@
     }
 
     getMidiAtPoint(cssX, cssY) {
-      if (cssY < this.kbTop - 6 || cssY > this.height) return null;
+      if (cssY < this.kbTop - 6 || cssY > this.kbTop + this.kbHeight) return null;
       for (const k of this.blackKeys) {
         if (cssX >= k.x && cssX <= k.x + k.w && cssY >= k.y && cssY <= k.y + k.h) return k.midi;
       }
@@ -235,136 +271,67 @@
       return null;
     }
 
-    spawnHitEffect(midi, color = '#FB923C') {
+    spawnNebulaCloud(cx, color) {
+      if (this.nebulaClouds.length >= 34) return;
+      this.nebulaClouds.push({
+        x: cx + (Math.random() - 0.5) * 24,
+        y: this.kbTop - 16 - Math.random() * 14,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -(16 + Math.random() * 24),
+        r: 32 + Math.random() * 34,
+        maxR: 72 + Math.random() * 44,
+        life: 0,
+        maxLife: 0.95 + Math.random() * 0.75,
+        alpha: 0.09 + Math.random() * 0.06,
+        color
+      });
+    }
+
+    spawnDust(cx, spread, dustColor, count = 4) {
+      for (let i = 0; i < count; i++) {
+        if (this.stardust.length >= 220) break;
+        this.stardust.push({
+          x: cx + (Math.random() - 0.5) * spread,
+          y: this.kbTop - Math.random() * 22,
+          vx: (Math.random() - 0.5) * 28,
+          vy: -(22 + Math.random() * 78),
+          life: 0,
+          maxLife: 0.65 + Math.random() * 0.95,
+          size: 0.9 + Math.random() * 1.6,
+          color: dustColor
+        });
+      }
+    }
+
+    spawnStreak(cx, color) {
+      if (this.streaks.length >= 60) return;
+      this.streaks.push({
+        x: cx + (Math.random() - 0.5) * 14,
+        y: this.kbTop - 4,
+        vy: -(90 + Math.random() * 110),
+        len: 16 + Math.random() * 24,
+        life: 0,
+        maxLife: 0.35 + Math.random() * 0.32,
+        color
+      });
+    }
+
+    spawnHitEffect(midi, color = '#7DD3FC') {
       const k = this.keyByMidi.get(midi);
       if (!k) return;
       const cx = k.x + k.w / 2;
       const now = performance.now();
-      this.hitFlashes.set(midi, { expireMs: now + 240, color });
+      this.hitFlashes.set(midi, { expireMs: now + 260, color });
 
-      const count = 14;
-      for (let i = 0; i < count; i++) {
-        const angle = -Math.PI * (0.12 + Math.random() * 0.76);
-        const speed = 55 + Math.random() * 145;
-        this.particles.push({
-          x: cx + (Math.random() - 0.5) * k.w * 0.7,
-          y: this.kbTop - 1,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          life: 0,
-          maxLife: 0.30 + Math.random() * 0.32,
-          size: 2.2 + Math.random() * 3.8,
-          color: i % 3 === 0 ? '#FFFBEB' : (i % 2 === 0 ? '#FDE047' : color),
-          isEmber: false
-        });
-      }
-      if (this.particles.length > 180) {
-        this.particles.splice(0, this.particles.length - 180);
-      }
-    }
-
-    spawnTrailingEmber(x, y, w, color) {
-      if (this.particles.length >= 180) return;
-      this.particles.push({
-        x: x + Math.random() * w,
-        y: y + (Math.random() - 0.5) * 6,
-        vx: (Math.random() - 0.5) * 18,
-        vy: -(24 + Math.random() * 44),
-        life: 0,
-        maxLife: 0.32 + Math.random() * 0.28,
-        size: 1.5 + Math.random() * 2.4,
-        color,
-        isEmber: true
-      });
+      this.spawnNebulaCloud(cx, color);
+      this.spawnDust(cx, Math.max(24, k.w * 1.9), '#FFFFFF', 6);
+      this.spawnDust(cx, Math.max(32, k.w * 2.4), color, 10);
+      this.spawnStreak(cx, color);
+      this.spawnStreak(cx, '#FFFFFF');
     }
 
     triggerErrorFlash(midi) {
-      this.errorFlashes.set(midi, performance.now() + 280);
-    }
-
-    drawFireBar(ctx, barX, drawTop, barW, barH, palette, nowSec, phase, isWaiting, isNow, isPracticeHand) {
-      const radius = Math.min(6, barW * 0.32);
-
-      ctx.save();
-      ctx.globalAlpha = isPracticeHand ? 1.0 : 0.32;
-
-      // 1. Soft outer flame aura (no expensive shadowBlur)
-      const auraGrad = ctx.createLinearGradient(barX, drawTop - 14, barX, drawTop + barH + 6);
-      auraGrad.addColorStop(0, palette.tip);
-      auraGrad.addColorStop(0.25, palette.glow);
-      auraGrad.addColorStop(1, palette.glow);
-      ctx.fillStyle = auraGrad;
-      ctx.globalAlpha = isPracticeHand ? (isNow || isWaiting ? 0.52 : 0.24) : 0.08;
-      roundRect(ctx, barX - 3, Math.max(-18, drawTop - 10), barW + 6, barH + 12, radius + 3);
-      ctx.fill();
-
-      ctx.globalAlpha = isPracticeHand ? 1.0 : 0.32;
-
-      // 2. Flickering flame tongues rising above the bar tail
-      const tongueCount = barW >= 18 ? 3 : 2;
-      const maxTongueH = Math.min(26, Math.max(9, barH * 0.35 + 8));
-      const flickerA = 0.72 + 0.28 * Math.sin(nowSec * 14 + phase);
-      const flickerB = 0.68 + 0.32 * Math.sin(nowSec * 19 + phase * 1.7 + 1.2);
-      const baseTop = drawTop + 4;
-
-      const flameGrad = ctx.createLinearGradient(barX, drawTop - maxTongueH, barX, baseTop + 6);
-      flameGrad.addColorStop(0, palette.tip);
-      flameGrad.addColorStop(0.42, palette.outer);
-      flameGrad.addColorStop(0.75, palette.mid);
-      flameGrad.addColorStop(1, palette.inner);
-      ctx.fillStyle = flameGrad;
-
-      ctx.beginPath();
-      ctx.moveTo(barX, baseTop);
-      for (let t = 0; t < tongueCount; t++) {
-        const segW = barW / tongueCount;
-        const x0 = barX + t * segW;
-        const xMid = x0 + segW * 0.5;
-        const x1 = x0 + segW;
-        const sway = Math.sin(nowSec * (11 + t * 3) + phase + t * 2.1) * segW * 0.24;
-        const hScale = t === 1 || tongueCount === 2 ? flickerA : flickerB;
-        const peakY = drawTop - maxTongueH * hScale * (tongueCount === 3 && t === 1 ? 1.15 : 0.85);
-        ctx.quadraticCurveTo(x0 + segW * 0.22 + sway * 0.4, drawTop - maxTongueH * 0.3, xMid + sway, peakY);
-        ctx.quadraticCurveTo(x1 - segW * 0.18 + sway * 0.3, drawTop - maxTongueH * 0.28, x1, baseTop);
-      }
-      ctx.closePath();
-      ctx.fill();
-
-      // 3. Main blazing bar body (hotter toward the leading bottom edge)
-      const bodyGrad = ctx.createLinearGradient(barX, drawTop, barX, drawTop + barH);
-      bodyGrad.addColorStop(0, palette.outer);
-      bodyGrad.addColorStop(0.48, palette.mid);
-      bodyGrad.addColorStop(0.84, palette.inner);
-      bodyGrad.addColorStop(1, isWaiting ? '#FFFBEB' : palette.core);
-      ctx.fillStyle = bodyGrad;
-      roundRect(ctx, barX, drawTop, barW, barH, radius);
-      ctx.fill();
-
-      // 4. White-hot flickering inner core running down the center
-      const coreW = Math.max(2, barW * (0.36 + 0.08 * Math.sin(nowSec * 17 + phase)));
-      const coreX = barX + (barW - coreW) / 2;
-      const coreGrad = ctx.createLinearGradient(coreX, drawTop + 4, coreX, drawTop + barH);
-      coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      coreGrad.addColorStop(0.35, 'rgba(255, 251, 235, 0.52)');
-      coreGrad.addColorStop(1, 'rgba(255, 255, 255, 0.92)');
-      ctx.fillStyle = coreGrad;
-      roundRect(ctx, coreX, drawTop + 2, coreW, Math.max(2, barH - 4), coreW / 2);
-      ctx.fill();
-
-      // 5. Incandescent rim on active/waiting note
-      if (isWaiting) {
-        ctx.strokeStyle = '#FEF08A';
-        ctx.lineWidth = 2;
-        roundRect(ctx, barX, drawTop, barW, barH, radius);
-        ctx.stroke();
-      } else if (isNow) {
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.4;
-        roundRect(ctx, barX, drawTop, barW, barH, radius);
-        ctx.stroke();
-      }
-
-      ctx.restore();
+      this.errorFlashes.set(midi, performance.now() + 260);
     }
 
     render(state) {
@@ -373,30 +340,28 @@
       const w = this.width;
       const h = this.height;
       const nowMs = performance.now();
-      const nowSec = nowMs * 0.001;
       const songTime = state.songTime || 0;
       const song = state.song;
       const lookAheadSec = state.lookAheadSec || 2.8;
       const pxPerSec = this.fallHeight / lookAheadSec;
 
-      // 1. Pure OLED black background
+      // 1. Pure black cinematic studio background
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, w, h);
 
-      // 2. Subtle octave / key guide lanes
+      // 2. Subtle architectural vertical octave lines
       for (const k of this.whiteKeys) {
         const pc = ((k.midi % 12) + 12) % 12;
-        if (k.midi === 60) {
-          ctx.fillStyle = 'rgba(124, 185, 232, 0.06)';
-          ctx.fillRect(k.x, 0, k.w, this.fallHeight);
-        }
-        if (pc === 0 || pc === 5) {
-          ctx.fillStyle = pc === 0 ? 'rgba(124, 185, 232, 0.14)' : 'rgba(255, 255, 255, 0.045)';
-          ctx.fillRect(k.x, 0, 1, this.fallHeight);
+        if (pc === 0) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.065)';
+          ctx.fillRect(Math.round(k.x), 0, 1, this.fallHeight);
+        } else if (pc === 5) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+          ctx.fillRect(Math.round(k.x), 0, 1, this.fallHeight);
         }
       }
 
-      // 3. Horizontal measure lines (sync to BPM)
+      // 3. Thin horizontal measure lines + discreet measure numbers on the left (like "114" in reference)
       if (song && song.bpm) {
         const ts = song.timeSignature || { numerator: 4, denominator: 4 };
         const quarterPerBar = ts.numerator * (4 / (ts.denominator || 4));
@@ -404,23 +369,57 @@
         if (barSec > 0.2) {
           const firstBar = Math.max(0, Math.floor(songTime / barSec));
           const maxBarTime = songTime + lookAheadSec;
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.13)';
           for (let b = firstBar; b * barSec <= maxBarTime; b++) {
             const bt = b * barSec;
             const y = this.kbTop - (bt - songTime) * pxPerSec;
-            if (y >= 0 && y <= this.kbTop) {
+            if (y >= 4 && y <= this.kbTop) {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
               ctx.fillRect(0, Math.round(y), w, 1);
+              if (b >= 0) {
+                ctx.fillStyle = 'rgba(226, 232, 240, 0.42)';
+                ctx.font = '600 11px system-ui, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText(String(b + 1), 12, y - 4);
+              }
             }
           }
         }
       }
 
-      const activeKeyColors = new Map(); // midi -> color
-      const hitLineGlows = []; // { x, w, color }
+      // 4. Nebula clouds BEHIND the falling bars (atmospheric smoky glow)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = this.nebulaClouds.length - 1; i >= 0; i--) {
+        const c = this.nebulaClouds[i];
+        c.life += 1 / 60;
+        if (c.life >= c.maxLife) {
+          this.nebulaClouds.splice(i, 1);
+          continue;
+        }
+        const t = c.life / c.maxLife;
+        c.x += c.vx * (1 / 60);
+        c.y += c.vy * (1 / 60);
+        const radius = c.r + (c.maxR - c.r) * t;
+        const alpha = c.alpha * Math.sin(t * Math.PI);
+        ctx.globalAlpha = alpha;
+        const rad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, radius);
+        rad.addColorStop(0, c.color);
+        rad.addColorStop(0.55, c.color);
+        rad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rad;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
 
-      // 4. Falling Fire Bars
+      const activeKeyGlows = new Map(); // midi -> { color, isWaiting }
+      const hitBlooms = []; // { cx, w, color, isWaiting }
+
+      // 5. Clean rounded luminous falling bars
       if (song && song.notes) {
-        const visStart = songTime - 0.12;
+        const visStart = songTime - 0.10;
         const visEnd = songTime + lookAheadSec + 0.15;
 
         for (let pass = 0; pass < 2; pass++) {
@@ -436,208 +435,274 @@
             const isPracticeHand = this.opts.handFilter === 'both' || n.hand === this.opts.handFilter;
             const bottomY = this.kbTop - (n.time - songTime) * pxPerSec;
             const topY = this.kbTop - (nEnd - songTime) * pxPerSec;
-            const rawH = Math.max(8, bottomY - topY);
-            const drawTop = Math.max(-12, topY);
+            const rawH = Math.max(7, bottomY - topY);
+            const drawTop = Math.max(-10, topY);
             const drawBottom = Math.min(this.kbTop, bottomY);
             if (drawBottom <= drawTop) continue;
 
-            const palette = getFirePalette(n, this.opts.colorMode);
+            const pal = getNotePalette(n, this.opts.colorMode);
             const padX = Math.max(1.2, k.w * 0.08);
             const barX = k.x + padX;
             const barW = Math.max(4, k.w - padX * 2);
-            const barH = Math.max(6, drawBottom - drawTop - 1.5);
+            const barH = Math.max(6, drawBottom - drawTop - 2);
+            const radius = Math.min(6, barW * 0.28);
+
             const isNow = n.time <= songTime + 0.02 && nEnd >= songTime - 0.01;
-            const isWaiting = state.waitingMidis && state.waitingMidis.has(n.midi) && Math.abs(n.time - songTime) < 0.1;
+            const isWaiting = state.waitingMidis && state.waitingMidis.has(n.midi) && Math.abs(n.time - songTime) < 0.12;
 
             if (isNow || isWaiting) {
-              activeKeyColors.set(n.midi, isWaiting ? '#FBBF24' : (k.isBlack ? palette.keyBlack : palette.keyFill));
-              hitLineGlows.push({ x: barX + barW / 2, w: barW * 1.45, color: isWaiting ? '#FDE047' : palette.mid });
+              activeKeyGlows.set(n.midi, { color: pal.keyTint, bloom: pal.bloom, isWaiting });
+              hitBlooms.push({ cx: barX + barW / 2, w: barW, color: pal.bloom, isWaiting });
+
+              // Emit continuous delicate mist, stardust, and streaks while key is struck
+              if (isPracticeHand && this.frameCount % 6 === 0) {
+                this.spawnNebulaCloud(barX + barW / 2, pal.bloom);
+              }
+              if (isPracticeHand && this.frameCount % 2 === 0) {
+                this.spawnDust(barX + barW / 2, barW * 2.2, pal.dust, 1);
+              }
+              if (isPracticeHand && this.frameCount % 8 === 0) {
+                this.spawnStreak(barX + barW / 2, pal.bloom);
+              }
             }
 
-            const phase = i * 1.73 + n.midi * 0.37;
-            this.drawFireBar(ctx, barX, drawTop, barW, barH, palette, nowSec, phase, isWaiting, isNow, isPracticeHand);
+            ctx.save();
+            ctx.globalAlpha = isPracticeHand ? 1.0 : 0.28;
 
-            // Spawn subtle rising embers from trailing flame tips
-            if (isPracticeHand && drawTop > -4 && (this.frameCount + i) % 5 === 0) {
-              this.spawnTrailingEmber(barX, drawTop, barW, palette.ember);
+            // Subtle outer luminous halo around the bar
+            ctx.fillStyle = pal.glow;
+            ctx.globalAlpha = isPracticeHand ? (isNow || isWaiting ? 0.36 : 0.18) : 0.06;
+            roundRect(ctx, barX - 2, drawTop - 2, barW + 4, barH + 4, radius + 2);
+            ctx.fill();
+
+            ctx.globalAlpha = isPracticeHand ? 1.0 : 0.28;
+            const grad = ctx.createLinearGradient(barX, drawTop, barX, drawTop + barH);
+            grad.addColorStop(0, pal.top);
+            grad.addColorStop(0.65, pal.mid);
+            grad.addColorStop(1, isWaiting ? '#FFFFFF' : pal.bottom);
+            ctx.fillStyle = grad;
+            roundRect(ctx, barX, drawTop, barW, barH, radius);
+            ctx.fill();
+
+            // Delicate top/inner highlight for polished glass/neon look
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+            roundRect(ctx, barX + 1.5, drawTop + 1.5, Math.max(1, barW - 3), Math.min(4, barH * 0.25), Math.min(3, radius));
+            ctx.fill();
+
+            if (isWaiting) {
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+              ctx.lineWidth = 1.6;
+              roundRect(ctx, barX, drawTop, barW, barH, radius);
+              ctx.stroke();
             }
 
-            // Crisp note label near the leading bottom edge
-            if (this.opts.labelStyle !== 'off' && rawH >= 24 && barW >= 18) {
+            // Crisp discreet note label inside taller bars
+            if (this.opts.labelStyle !== 'off' && rawH >= 26 && barW >= 18) {
               const label = M.midiToName(n.midi, this.opts.labelStyle === 'en' ? 'en' : 'it', false);
-              ctx.save();
-              ctx.fillStyle = '#090D16';
-              ctx.font = `800 ${Math.min(12, Math.max(9, Math.floor(barW * 0.42)))}px system-ui, sans-serif`;
+              ctx.fillStyle = isWaiting ? '#090D16' : 'rgba(255, 255, 255, 0.92)';
+              ctx.font = `700 ${Math.min(11, Math.max(9, Math.floor(barW * 0.38)))}px system-ui, sans-serif`;
               ctx.textAlign = 'center';
               ctx.textBaseline = 'bottom';
-              ctx.fillText(label, barX + barW / 2, drawBottom - 4);
-              ctx.restore();
+              ctx.fillText(label, barX + barW / 2, drawBottom - 5);
             }
+            ctx.restore();
           }
         }
       }
 
-      // 5. Fiery Additive Impact Aura & Particles
+      // 6. Floating stardust & vertical light streaks
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      for (const gl of hitLineGlows) {
-        const r = Math.max(20, gl.w);
-        const rad = ctx.createRadialGradient(gl.x, this.kbTop, 2, gl.x, this.kbTop, r);
-        rad.addColorStop(0, '#FFFFFF');
-        rad.addColorStop(0.32, gl.color);
-        rad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = rad;
-        ctx.beginPath();
-        ctx.arc(gl.x, this.kbTop, r, Math.PI, Math.PI * 2);
-        ctx.fill();
+      for (let i = this.streaks.length - 1; i >= 0; i--) {
+        const s = this.streaks[i];
+        s.life += 1 / 60;
+        if (s.life >= s.maxLife) {
+          this.streaks.splice(i, 1);
+          continue;
+        }
+        s.y += s.vy * (1 / 60);
+        const alpha = (1 - s.life / s.maxLife) * 0.65;
+        ctx.globalAlpha = alpha;
+        const sg = ctx.createLinearGradient(s.x, s.y - s.len, s.x, s.y);
+        sg.addColorStop(0, 'rgba(0,0,0,0)');
+        sg.addColorStop(1, s.color);
+        ctx.fillStyle = sg;
+        ctx.fillRect(s.x - 0.8, s.y - s.len, 1.6, s.len);
       }
 
-      for (let i = this.particles.length - 1; i >= 0; i--) {
-        const p = this.particles[i];
+      for (let i = this.stardust.length - 1; i >= 0; i--) {
+        const p = this.stardust[i];
         p.life += 1 / 60;
         if (p.life >= p.maxLife) {
-          this.particles.splice(i, 1);
+          this.stardust.splice(i, 1);
           continue;
         }
         p.x += p.vx * (1 / 60);
         p.y += p.vy * (1 / 60);
-        if (!p.isEmber) p.vy += 190 * (1 / 60);
         const alpha = 1 - p.life / p.maxLife;
-        ctx.globalAlpha = p.isEmber ? alpha * 0.72 : alpha;
+        ctx.globalAlpha = alpha * 0.9;
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (p.isEmber ? alpha * 0.8 + 0.2 : 1), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
-      // 6. Hit line glow separating waterfall and keyboard
-      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.01);
-      const lineGrad = ctx.createLinearGradient(0, this.kbTop - 3, 0, this.kbTop + 1);
-      if (state.waitingMidis && state.waitingMidis.size > 0) {
-        lineGrad.addColorStop(0, `rgba(251, 191, 36, ${0.45 + pulse * 0.35})`);
-        lineGrad.addColorStop(1, '#FEF08A');
-      } else if (this.opts.colorMode === 'fire-blue') {
-        lineGrad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
-        lineGrad.addColorStop(1, '#7DD3FC');
-      } else {
-        lineGrad.addColorStop(0, 'rgba(249, 115, 22, 0.35)');
-        lineGrad.addColorStop(1, '#FDBA74');
-      }
-      ctx.fillStyle = lineGrad;
-      ctx.fillRect(0, this.kbTop - 3, w, 4);
+      // 7. Realistic Studio Piano Keyboard (warm ivory white keys, sculpted glossy black keys — NO hands!)
+      ctx.fillStyle = '#070709';
+      ctx.fillRect(0, this.kbTop, w, this.kbHeight + this.kbFrameBottom);
 
-      // 7. Interactive Piano Keyboard (white keys first)
-      ctx.fillStyle = '#0A0D12';
-      ctx.fillRect(0, this.kbTop, w, this.kbHeight);
+      // Subtle velvet strip right along the top edge of the keys
+      ctx.fillStyle = '#1E1B24';
+      ctx.fillRect(0, this.kbTop - 2, w, 3);
+
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.008);
 
       for (const k of this.whiteKeys) {
         const userDown = state.pressedMidis && state.pressedMidis.has(k.midi);
+        const glowInfo = activeKeyGlows.get(k.midi);
         const waiting = state.waitingMidis && state.waitingMidis.has(k.midi);
         const errExp = this.errorFlashes.get(k.midi);
         const isErr = errExp && errExp > nowMs;
         const hitInfo = this.hitFlashes.get(k.midi);
         const isHit = hitInfo && hitInfo.expireMs > nowMs;
-        const activeCol = activeKeyColors.get(k.midi);
         const isC4 = k.midi === 60;
 
-        let fill = null;
+        // Warm ivory base gradient
+        const grad = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
         if (isErr) {
-          fill = '#F87171';
-        } else if (isHit) {
-          fill = '#FFFBEB';
-        } else if (userDown) {
-          fill = this.opts.colorMode === 'fire-blue' ? '#7DD3FC' : '#FDBA74';
-        } else if (waiting) {
-          fill = pulse > 0.5 ? '#FCD34D' : '#FBBF24';
-        } else if (activeCol) {
-          fill = activeCol;
+          grad.addColorStop(0, '#FCA5A5');
+          grad.addColorStop(1, '#EF4444');
         } else {
-          const grad = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
-          if (isC4) {
-            grad.addColorStop(0, '#DFF1FE');
-            grad.addColorStop(0.84, '#F0F9FF');
-            grad.addColorStop(1, '#7CB9E8');
-          } else {
-            grad.addColorStop(0, '#E2E8F0');
-            grad.addColorStop(0.88, '#FFFFFF');
-            grad.addColorStop(1, '#CBD5E1');
-          }
-          fill = grad;
+          grad.addColorStop(0, '#C9C2B6');
+          grad.addColorStop(0.10, '#EAE5DC');
+          grad.addColorStop(0.84, '#F5F1E9');
+          grad.addColorStop(1, '#BEB6A7');
         }
-
-        ctx.fillStyle = fill;
-        roundRect(ctx, k.x + 0.6, k.y + 1, Math.max(1, k.w - 1.2), k.h - 2, Math.min(5, k.w * 0.16));
+        ctx.fillStyle = grad;
+        roundRect(ctx, k.x + 0.5, k.y + 1, Math.max(1, k.w - 1), k.h - 2, Math.min(3, k.w * 0.1));
         ctx.fill();
 
-        ctx.strokeStyle = 'rgba(9, 13, 22, 0.7)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        // Middle-C (Do4) marker bar for music-stand alignment
-        if (isC4) {
-          ctx.fillStyle = '#0284C7';
-          ctx.fillRect(k.x + 2, k.y + k.h - 6, Math.max(2, k.w - 4), 5);
-        }
-
-        if (waiting) {
+        // Colored light bleed spilling down from the impact line across lit/pressed keys
+        if (glowInfo || userDown || isHit || waiting) {
+          const tint = isHit
+            ? '#FFFFFF'
+            : (waiting
+              ? `rgba(254, 240, 138, ${0.58 + pulse * 0.25})`
+              : (glowInfo ? glowInfo.color : 'rgba(125, 211, 252, 0.78)'));
+          const spill = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
+          spill.addColorStop(0, '#FFFFFF');
+          spill.addColorStop(0.24, tint);
+          spill.addColorStop(0.88, tint);
+          spill.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.save();
-          ctx.strokeStyle = '#FEF3C7';
-          ctx.lineWidth = 2.2;
-          roundRect(ctx, k.x + 1.5, k.y + 1.5, Math.max(1, k.w - 3), k.h - 3, 4);
-          ctx.stroke();
+          ctx.globalAlpha = isHit ? 0.92 : (waiting ? 0.85 : 0.72);
+          ctx.fillStyle = spill;
+          roundRect(ctx, k.x + 0.5, k.y + 1, Math.max(1, k.w - 1), k.h - 2, Math.min(3, k.w * 0.1));
+          ctx.fill();
           ctx.restore();
         }
 
+        // Crisp dark key divider
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Subtle Do4 (Middle C) powder-blue accent bar on bottom edge for quick alignment
+        if (isC4) {
+          ctx.fillStyle = '#38BDF8';
+          ctx.fillRect(k.x + 2, k.y + k.h - 5, Math.max(2, k.w - 4), 4);
+        }
+
+        // Discreet key labels
         const style = this.opts.labelStyle;
-        const showLabel =
-          (style === 'c4' && isC4) ||
-          ((style === 'it' || style === 'en') && k.w >= 14);
+        const showLabel = (style === 'c4' && isC4) || ((style === 'it' || style === 'en') && k.w >= 15);
         if (showLabel) {
-          const text = style === 'en'
-            ? M.midiToName(k.midi, 'en', isC4)
-            : M.midiToName(k.midi, 'it', isC4);
-          ctx.fillStyle = isC4 ? '#0C4A6E' : (userDown || activeCol || waiting ? '#06101E' : '#334155');
-          ctx.font = `${isC4 ? '800' : '700'} ${Math.min(12, Math.max(8, Math.floor(k.w * 0.34)))}px system-ui, sans-serif`;
+          const text = style === 'en' ? M.midiToName(k.midi, 'en', isC4) : M.midiToName(k.midi, 'it', isC4);
+          ctx.fillStyle = isC4 ? '#0369A1' : 'rgba(30, 41, 59, 0.72)';
+          ctx.font = `${isC4 ? '800' : '600'} ${Math.min(11, Math.max(8, Math.floor(k.w * 0.30)))}px system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'bottom';
-          ctx.fillText(text, k.x + k.w / 2, k.y + k.h - (isC4 ? 9 : 6));
+          ctx.fillText(text, k.x + k.w / 2, k.y + k.h - (isC4 ? 8 : 5));
         }
       }
 
-      // 8. Black keys on top
+      // 8. Sculpted glossy black keys on top
       for (const k of this.blackKeys) {
         const userDown = state.pressedMidis && state.pressedMidis.has(k.midi);
+        const glowInfo = activeKeyGlows.get(k.midi);
         const waiting = state.waitingMidis && state.waitingMidis.has(k.midi);
         const errExp = this.errorFlashes.get(k.midi);
         const isErr = errExp && errExp > nowMs;
         const hitInfo = this.hitFlashes.get(k.midi);
         const isHit = hitInfo && hitInfo.expireMs > nowMs;
-        const activeCol = activeKeyColors.get(k.midi);
 
-        let fill = null;
-        if (isErr) fill = '#EF4444';
-        else if (isHit) fill = '#FEF08A';
-        else if (userDown) fill = this.opts.colorMode === 'fire-blue' ? '#0284C7' : '#EA580C';
-        else if (waiting) fill = pulse > 0.5 ? '#FBBF24' : '#D97706';
-        else if (activeCol) fill = activeCol;
-        else {
-          const grad = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
-          grad.addColorStop(0, '#1E293B');
-          grad.addColorStop(0.85, '#090D16');
-          grad.addColorStop(1, '#334155');
-          fill = grad;
+        const grad = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
+        if (isErr) {
+          grad.addColorStop(0, '#EF4444');
+          grad.addColorStop(1, '#991B1B');
+        } else if (isHit) {
+          grad.addColorStop(0, '#FFFFFF');
+          grad.addColorStop(1, hitInfo.color);
+        } else if (waiting) {
+          grad.addColorStop(0, '#FEF08A');
+          grad.addColorStop(1, '#D97706');
+        } else if (glowInfo || userDown) {
+          const c = glowInfo ? glowInfo.bloom : '#38BDF8';
+          grad.addColorStop(0, '#FFFFFF');
+          grad.addColorStop(0.35, c);
+          grad.addColorStop(1, '#1E1B2E');
+        } else {
+          grad.addColorStop(0, '#0B0C10');
+          grad.addColorStop(0.84, '#1B1E26');
+          grad.addColorStop(1, '#090A0D');
         }
 
-        ctx.fillStyle = fill;
-        roundRect(ctx, k.x, k.y + 1, k.w, k.h, Math.min(4, k.w * 0.2));
+        ctx.fillStyle = grad;
+        roundRect(ctx, k.x, k.y, k.w, k.h, Math.min(3, k.w * 0.18));
         ctx.fill();
 
-        ctx.strokeStyle = waiting ? '#FEF3C7' : 'rgba(148, 163, 184, 0.24)';
-        ctx.lineWidth = waiting ? 2 : 1;
+        // Subtle inner edge bevel
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 0.8;
         ctx.stroke();
       }
+
+      // 9. Incandescent white bloom halos overlapping BOTH the waterfall line AND top of the piano keys (signature Pietschmann look!)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Also show bloom for live user/mic pressed keys even while paused
+      if (state.pressedMidis && state.pressedMidis.size > 0) {
+        for (const m of state.pressedMidis) {
+          if (activeKeyGlows.has(m)) continue;
+          const k = this.keyByMidi.get(m);
+          if (!k) continue;
+          const defaultCol = this.opts.colorMode === 'pietschmann-violet' ? '#C084FC'
+            : (this.opts.colorMode === 'fire-classic' ? '#FB923C' : '#38BDF8');
+          hitBlooms.push({ cx: k.x + k.w / 2, w: k.w, color: defaultCol, isWaiting: false });
+        }
+      }
+
+      for (const bl of hitBlooms) {
+        const radius = Math.max(24, bl.w * 1.9);
+        const rad = ctx.createRadialGradient(bl.cx, this.kbTop, 1, bl.cx, this.kbTop, radius);
+        rad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        rad.addColorStop(0.24, bl.isWaiting ? 'rgba(254, 240, 138, 0.72)' : 'rgba(255, 255, 255, 0.55)');
+        rad.addColorStop(0.50, bl.isWaiting ? '#FBBF24' : bl.color);
+        rad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.globalAlpha = bl.isWaiting ? (0.65 + pulse * 0.25) : 0.78;
+        ctx.fillStyle = rad;
+        ctx.beginPath();
+        ctx.arc(bl.cx, this.kbTop, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Subtle bottom dark frame shadow
+      ctx.fillStyle = '#040406';
+      ctx.fillRect(0, this.kbTop + this.kbHeight, w, this.kbFrameBottom);
 
       for (const [m, exp] of this.errorFlashes) {
         if (exp <= nowMs) this.errorFlashes.delete(m);

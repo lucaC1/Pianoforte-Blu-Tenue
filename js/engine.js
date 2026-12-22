@@ -54,7 +54,8 @@
         onNoteOff: (midi) => this.handleUserNoteOff(midi, 'mic'),
         onLevel: (lvl) => { if (this.cb.onMicLevel) this.cb.onMicLevel(lvl); },
         onStateChange: (active, calibrating) => { if (this.cb.onMicState) this.cb.onMicState(active, calibrating); },
-        onHeard: (midi) => { if (this.cb.onMicHeard) this.cb.onMicHeard(midi); }
+        onHeard: (midi) => { if (this.cb.onMicHeard) this.cb.onMicHeard(midi); },
+        onLiveKey: (midi) => { if (this.renderer) this.renderer.spawnHitEffect(midi, '#C084FC'); }
       }) : null;
 
       this.bindInputs();
@@ -189,6 +190,7 @@
       const handChanged = opts.handFilter !== undefined && opts.handFilter !== this.handFilter;
       if (opts.handFilter !== undefined) this.handFilter = opts.handFilter;
       if (opts.countIn !== undefined) this.countInEnabled = !!opts.countIn;
+      if (opts.preferMic !== undefined) this.preferMic = !!opts.preferMic;
       this.renderer.setOptions(opts);
       if (opts.rangePreset !== undefined && this.song) {
         this.renderer.updateRange(this.song);
@@ -289,6 +291,9 @@
       if (this.songTime >= this.duration - 0.05 && this.duration > 0) {
         this.resetPlaybackState();
       }
+      if (this.preferMic && this.mode === 'wait' && !this.isMicActive()) {
+        this.startMic();
+      }
       this.requestWakeLock();
 
       if (this.countInEnabled && this.songTime < 0.05 && !this.isPlaying) {
@@ -366,7 +371,7 @@
           if (step.midis.has(midi)) {
             this.matchedInCurrentStep.add(midi);
             this.waitingMidis.delete(midi);
-            this.renderer.spawnHitEffect(midi, source === 'mic' ? '#FDE047' : '#FB923C');
+            this.renderer.spawnHitEffect(midi, source === 'mic' ? '#E9D5FF' : '#7DD3FC');
             if (!this.scoredNoteIds.has(`${this.stepIndex}_${midi}`)) {
               this.scoredNoteIds.add(`${this.stepIndex}_${midi}`);
               this.correctCount++;
@@ -384,7 +389,8 @@
             } else if (this.waitingMidis.size > 0) {
               this.announceWaiting();
             }
-          } else {
+          } else if (source !== 'mic') {
+            // Only flash red errors on deterministic touch/MIDI/PC input (avoids noisy harmonic false alarms on acoustic mic)
             this.wrongCount++;
             this.combo = 0;
             this.renderer.triggerErrorFlash(midi);
@@ -419,7 +425,7 @@
             const label = bestDist <= 0.09 ? 'Perfetto!' : 'Bene!';
             this.cb.onStatus(`${label}  Combo ×${this.combo}`, 'good');
           }
-        } else {
+        } else if (source !== 'mic') {
           this.wrongCount++;
           this.combo = 0;
           this.renderer.triggerErrorFlash(midi);

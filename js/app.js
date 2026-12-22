@@ -19,6 +19,7 @@
   let pendingMidiSong = null;
   let hideBarTimer = null;
   let rotateDismissed = false;
+  let micCtaDismissed = false;
   let toastTimer = null;
 
   function showToast(msg, ms = 2600) {
@@ -327,12 +328,20 @@
     applyPrefsToUiAndEngine();
     engine.loadSong(song);
     showView('view-play');
+    updateMicCta();
+  }
+
+  function updateMicCta() {
+    const pill = $('mic-cta-pill');
+    if (!pill) return;
+    const inPlay = $('view-play').classList.contains('active');
+    const hasLiveInput = engine && (engine.isMicActive() || engine.isMidiConnected());
+    pill.classList.toggle('hidden', !inPlay || hasLiveInput || micCtaDismissed);
   }
 
   function applyPrefsToUiAndEngine() {
-    // Migrate legacy v0.1.0 'hand' colorMode to dramatic 'fire-classic'
-    if (prefs.colorMode === 'hand') {
-      prefs = S.savePrefs({ colorMode: 'fire-classic' });
+    if (prefs.colorMode === 'hand' || prefs.colorMode === 'fire-blue') {
+      prefs = S.savePrefs({ colorMode: 'pietschmann-blue' });
     }
     engine.setMode(prefs.mode);
     engine.setSpeed(prefs.speed);
@@ -341,7 +350,8 @@
       rangePreset: prefs.rangePreset,
       labelStyle: prefs.labelStyle,
       colorMode: prefs.colorMode,
-      countIn: prefs.countIn
+      countIn: prefs.countIn,
+      preferMic: prefs.preferMic
     });
     engine.setMicOptions({
       sensitivity: prefs.micSensitivity,
@@ -441,6 +451,7 @@
       drawerMic.textContent = '🎤 Attiva Microfono';
       drawerMic.classList.remove('btn-mic-active');
     }
+    updateMicCta();
   }
 
   function markOptGroup(containerId, val) {
@@ -542,8 +553,8 @@
         if (fill) fill.style.width = `${Math.round(lvl * 100)}%`;
       },
       onMicHeard(midi) {
-        // Subtle live confirmation when microphone picks up a piano note while not already showing error/match
-        if (engine.mode === 'wait' && engine.waitingMidis.size > 0) return;
+        // Always show live confirmation when microphone hears a real piano note (even paused!)
+        if (engine.mode === 'wait' && engine.isPlaying && engine.waitingMidis.size > 0) return;
         const pill = $('play-status-pill');
         if (pill) {
           pill.textContent = `🎤 Sento: ${M.midiToName(midi, 'it', true)}`;
@@ -765,11 +776,21 @@
     const handleMicClick = async () => {
       audio.unlock();
       const res = await engine.toggleMic();
+      if (res.ok) {
+        prefs = S.savePrefs({ preferMic: !!res.active });
+        engine.setOptions({ preferMic: !!res.active });
+      }
+      updateMicCta();
       showToast(res.message, res.ok ? 2400 : 3800);
       resetTopbarFadeTimer();
     };
     $('btn-mic-toggle').addEventListener('click', handleMicClick);
     $('btn-drawer-mic').addEventListener('click', handleMicClick);
+    $('btn-mic-cta').addEventListener('click', handleMicClick);
+    $('btn-mic-cta-close').addEventListener('click', () => {
+      micCtaDismissed = true;
+      updateMicCta();
+    });
     $('btn-fullscreen').addEventListener('click', toggleFullscreen);
     $('btn-drawer-fullscreen').addEventListener('click', toggleFullscreen);
     document.addEventListener('fullscreenchange', updateFullscreenButton);

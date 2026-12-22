@@ -4,7 +4,7 @@
   const PBT = global.PianoBluTenue = global.PianoBluTenue || {};
 
   const SONGS_KEY = 'pbt_songs_v1';
-  const PREFS_KEY = 'pbt_prefs_v1';
+  const PREFS_KEY = 'pbt_prefs_v2';
   const STATS_KEY = 'pbt_stats_v1';
 
   const DEFAULT_PREFS = {
@@ -16,10 +16,11 @@
     handFilter: 'both',
     rangePreset: 'auto',
     labelStyle: 'it',
-    colorMode: 'fire-classic',
+    colorMode: 'pietschmann-blue',
     countIn: false,
     micSensitivity: 1.0,
-    micEchoCancel: false
+    micEchoCancel: false,
+    preferMic: false
   };
 
   function readJson(key, fallback) {

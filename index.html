@@ -44,7 +44,7 @@
           <button id="btn-open-add" class="btn btn-primary btn-lg" type="button">
             <span class="btn-icon">+</span> Aggiungi Brano
           </button>
-          <span class="version-pill">v0.1.5</span>
+          <span class="version-pill">v0.2.0</span>
         </div>
       </header>
 
@@ -225,6 +225,12 @@
     <!-- Pill di stato Wait / Combo -->
     <div id="play-status-pill" class="play-status-pill hidden"></div>
 
+    <!-- CTA 1-tap per attivare l'ascolto esterno sul pianoforte fisico -->
+    <div id="mic-cta-pill" class="mic-cta-pill hidden">
+      <button id="btn-mic-cta" class="btn-mic-cta" type="button">🎤 Attiva Microfono (suona sul tuo piano reale)</button>
+      <button id="btn-mic-cta-close" class="btn-mic-cta-close" type="button" aria-label="Chiudi avviso">×</button>
+    </div>
+
     <!-- Avviso discreto se telefono verticale stretto -->
     <div id="rotate-hint" class="rotate-hint hidden">
       <span>Ruota in orizzontale per la modalità leggio</span>
@@ -305,10 +311,11 @@
       </div>
 
       <div class="drawer-section">
-        <div class="drawer-label">Stile Fiamme &amp; Colori</div>
-        <div class="option-grid option-grid-3" id="opt-colors">
-          <button class="opt-btn active" type="button" data-val="fire-classic">Fuoco Vivo</button>
-          <button class="opt-btn" type="button" data-val="fire-blue">Blu Tenue</button>
+        <div class="drawer-label">Stile Visivo</div>
+        <div class="option-grid option-grid-2" id="opt-colors">
+          <button class="opt-btn active" type="button" data-val="pietschmann-blue">Blu &amp; Viola</button>
+          <button class="opt-btn" type="button" data-val="pietschmann-violet">Viola Pietschmann</button>
+          <button class="opt-btn" type="button" data-val="fire-classic">Fuoco &amp; Braci</button>
           <button class="opt-btn" type="button" data-val="pitch">Per Nota</button>
         </div>
       </div>

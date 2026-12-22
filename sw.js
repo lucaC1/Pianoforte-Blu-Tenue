@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'pbt-v015';
+const CACHE_NAME = 'pbt-v020';
 const CORE_ASSETS = [
   './',
   './index.html',

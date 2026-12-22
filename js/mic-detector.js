@@ -5,12 +5,18 @@
   const M = PBT.music;
 
   /**
-   * Real-time acoustic piano microphone detector (Android, iOS, Desktop).
-   * Uses a hybrid approach:
-   *  1) Targeted harmonic FFT scoring for expected notes/chords in WAIT mode
-   *     (supports chords AND repeated same-note re-attacks).
-   *  2) Time-domain YIN-style autocorrelation pitch detection for free notes
-   *     (live keyboard highlight & FLOW feedback).
+   * Upgraded real-time acoustic piano microphone detector (v0.2.0).
+   * Designed for a phone/tablet resting on the piano music stand (~40–70 cm)
+   * with zero cables or Bluetooth required.
+   *
+   * Key improvements over v0.1.5:
+   *  - Robust 30th-percentile ambient noise calibration (ignores single knocks/voice spikes).
+   *  - Fast RMS window (last 2048 samples) + lower floor (0.003) for soft key presses.
+   *  - Full-resolution YIN pitch detection with parabolic interpolation (A1–C7).
+   *  - High-note FFT harmonic fallback above C5 where short lags lose accuracy.
+   *  - Persistent per-MIDI peak & cooldown maps so repeated same notes (e.g. Mi4 -> Mi4)
+   *    require either a decay below threshold or a genuine new attack (+4.5 dB).
+   *  - Simultaneous chord verification via weighted fundamental + 2nd/3rd harmonic SNR.
    */
   class MicDetector {
     constructor(callbacks = {}) {
@@ -27,25 +33,26 @@
       this.sensitivity = 1.0; // 0.5 .. 2.0 (higher = easier to trigger)
       this.echoCancel = false;
 
-      // Ambient noise calibration (~0.6s)
+      // Robust ambient noise calibration (~0.5s)
       this.calibrating = false;
       this.calibEndTime = 0;
       this.calibSamples = [];
-      this.noiseFloorRms = 0.012;
+      this.noiseFloorRms = 0.006;
 
-      // Expected MIDI notes from WAIT mode
+      // Persistent per-MIDI tracking (never cleared abruptly on chord change!)
       this.expectedMidis = new Set();
-      this.expectedEnergy = new Map(); // midi -> prev score for re-attack detection
-      this.expectedTriggered = new Map(); // midi -> last trigger ms
+      this.bandPeakDb = new Map(); // midi -> previous absPeak dB
+      this.bandActive = new Map(); // midi -> boolean currently sounding above threshold
+      this.lastTriggeredMs = new Map(); // midi -> ms timestamp
 
       // Free pitch stability tracker
       this.candidateMidi = null;
       this.candidateFrames = 0;
       this.lastFreeMidi = null;
       this.lastFreeTriggerMs = 0;
-      this.lastHeardLabel = '';
       this.activeHeldMidis = new Map(); // midi -> expireMs
       this.lastLevelEmitMs = 0;
+      this.prevRms = 0;
     }
 
     isSupported() {
@@ -66,14 +73,7 @@
     }
 
     setExpectedMidis(midiSet) {
-      const next = new Set(midiSet || []);
-      // Clear energy tracking only for notes that left the expected set
-      for (const m of [...this.expectedEnergy.keys()]) {
-        if (!next.has(m)) {
-          this.expectedEnergy.delete(m);
-        }
-      }
-      this.expectedMidis = next;
+      this.expectedMidis = new Set(midiSet || []);
     }
 
     async start() {
@@ -122,8 +122,8 @@
         this.source = this.ctx.createMediaStreamSource(this.stream);
         this.analyser = this.ctx.createAnalyser();
         this.analyser.fftSize = 8192;
-        this.analyser.smoothingTimeConstant = 0.25;
-        this.analyser.minDecibels = -100;
+        this.analyser.smoothingTimeConstant = 0.2;
+        this.analyser.minDecibels = -105;
         this.analyser.maxDecibels = -10;
         this.source.connect(this.analyser);
 
@@ -133,14 +133,18 @@
         this.active = true;
         this.calibrating = true;
         this.calibSamples = [];
-        this.calibEndTime = performance.now() + 600;
-        this.expectedEnergy.clear();
-        this.expectedTriggered.clear();
+        this.calibEndTime = performance.now() + 500;
+        this.bandPeakDb.clear();
+        this.bandActive.clear();
+        this.lastTriggeredMs.clear();
         this.activeHeldMidis.clear();
+        this.candidateMidi = null;
+        this.candidateFrames = 0;
+        this.lastFreeMidi = null;
 
         if (this.cb.onStateChange) this.cb.onStateChange(true, true);
         this.loop();
-        return { ok: true, message: 'Microfono attivo! Calibrazione stanza in corso...' };
+        return { ok: true, message: 'Microfono attivo! Calibrazione stanza...' };
       } catch (err) {
         this.stop();
         return { ok: false, message: `Errore audio microfono: ${err.message}` };
@@ -186,7 +190,7 @@
       return Math.round((freq / nyquist) * this.freqData.length);
     }
 
-    peakDbAround(freq, pct = 0.03) {
+    peakDbAround(freq, pct = 0.032) {
       const low = Math.max(1, this.binForFreq(freq * (1 - pct)));
       const high = Math.min(this.freqData.length - 1, this.binForFreq(freq * (1 + pct)));
       let best = -120;
@@ -199,87 +203,123 @@
     localNoiseDb(freq) {
       const center = this.binForFreq(freq);
       const inner = Math.max(3, Math.round(center * 0.06));
-      const outer = Math.max(8, Math.round(center * 0.16));
+      const outer = Math.max(9, Math.round(center * 0.16));
       let sum = 0;
       let count = 0;
-      for (let i = Math.max(1, center - outer); i <= Math.min(this.freqData.length - 1, center + outer); i++) {
+      const lo = Math.max(1, center - outer);
+      const hi = Math.min(this.freqData.length - 1, center + outer);
+      for (let i = lo; i <= hi; i++) {
         if (Math.abs(i - center) < inner) continue;
         sum += this.freqData[i];
         count++;
       }
-      return count > 0 ? sum / count : -85;
+      return count > 0 ? sum / count : -90;
     }
 
     computeHarmonicScore(midi) {
       const f0 = M.midiToFreq(midi);
-      const p1 = this.peakDbAround(f0, 0.03);
+      const nyquist = this.ctx.sampleRate / 2;
+      const p1 = this.peakDbAround(f0, 0.032);
       const n1 = this.localNoiseDb(f0);
       const snr1 = p1 - n1;
 
-      const f2 = f0 * 2;
-      const nyquist = this.ctx.sampleRate / 2;
       let snr2 = 0;
-      let p2 = -100;
-      if (f2 < nyquist - 100) {
-        p2 = this.peakDbAround(f2, 0.028);
-        snr2 = p2 - this.localNoiseDb(f2);
+      let p2 = -110;
+      if (f0 * 2 < nyquist - 100) {
+        p2 = this.peakDbAround(f0 * 2, 0.028);
+        snr2 = p2 - this.localNoiseDb(f0 * 2);
       }
 
-      const f3 = f0 * 3;
       let snr3 = 0;
-      if (f3 < nyquist - 100) {
-        snr3 = this.peakDbAround(f3, 0.028) - this.localNoiseDb(f3);
+      if (f0 * 3 < nyquist - 100) {
+        snr3 = this.peakDbAround(f0 * 3, 0.028) - this.localNoiseDb(f0 * 3);
       }
 
-      // Weighted score favors fundamental + 2nd harmonic (very reliable on real pianos)
-      const snr = snr1 * 0.56 + Math.max(0, snr2) * 0.30 + Math.max(0, snr3) * 0.14;
-      const absPeak = Math.max(p1, p2 - 3);
+      // On real pianos (especially low notes), 2nd harmonic is often as strong as f0
+      const isLow = midi < 48;
+      const snr = isLow
+        ? snr1 * 0.42 + Math.max(0, snr2) * 0.38 + Math.max(0, snr3) * 0.20
+        : snr1 * 0.60 + Math.max(0, snr2) * 0.28 + Math.max(0, snr3) * 0.12;
+      const absPeak = Math.max(p1, p2 - 2.5);
       return { snr, absPeak, p1 };
     }
 
-    detectFreePitch(rms) {
+    detectHighNoteFFT() {
+      // Fallback for high notes (> C5 = MIDI 72) where time-domain YIN loses resolution
+      let bestMidi = null;
+      let bestScore = 0;
+      for (let m = 72; m <= 96; m++) {
+        const { snr, absPeak } = this.computeHarmonicScore(m);
+        if (absPeak > -72 && snr > 15 && snr > bestScore) {
+          bestScore = snr;
+          bestMidi = m;
+        }
+      }
+      return bestMidi !== null ? { midi: bestMidi, confidence: Math.min(1, bestScore / 28) } : null;
+    }
+
+    detectFreePitchYIN(rms) {
+      if (rms <= 0) return null;
       const buf = this.timeData;
       const sampleRate = this.ctx.sampleRate;
-      // Only run YIN/autocorrelation on a 2048-sample tail for speed
-      const size = Math.min(2048, buf.length);
+      const size = Math.min(1536, buf.length);
+      const half = Math.floor(size / 2);
       const offset = buf.length - size;
+
       const minFreq = 55; // A1
-      const maxFreq = 2100; // C7
-      const minLag = Math.max(4, Math.floor(sampleRate / maxFreq));
-      const maxLag = Math.min(Math.floor(size * 0.5), Math.floor(sampleRate / minFreq));
+      const maxFreq = 1200; // ~D6 (above C5 FFT fallback also helps)
+      const minLag = Math.max(8, Math.floor(sampleRate / maxFreq));
+      const maxLag = Math.min(half - 2, Math.floor(sampleRate / minFreq));
 
-      const threshold = 0.16;
-      let bestLag = -1;
-      let bestDiff = 1;
-
-      // Compute normalized autocorrelation difference function (simplified YIN)
+      const yin = new Float32Array(maxLag + 2);
       let runningSum = 0;
-      for (let lag = 1; lag <= maxLag; lag++) {
+      yin[0] = 1;
+
+      for (let lag = 1; lag <= maxLag + 1; lag++) {
         let diff = 0;
-        for (let i = 0; i < size - lag; i += 2) {
+        // Full resolution without sample skipping for crisp high/mid pitch accuracy
+        for (let i = 0; i < half; i++) {
           const d = buf[offset + i] - buf[offset + i + lag];
           diff += d * d;
         }
         runningSum += diff;
-        if (lag < minLag) continue;
-        const cmnd = runningSum > 0 ? (diff * lag) / runningSum : 1;
-        if (cmnd < threshold && cmnd < bestDiff) {
-          bestDiff = cmnd;
-          bestLag = lag;
-          // Local minimum check: stop when it starts rising clearly
-          if (cmnd < 0.06) break;
-        } else if (cmnd < bestDiff) {
-          bestDiff = cmnd;
-          bestLag = lag;
+        yin[lag] = runningSum > 0 ? (diff * lag) / runningSum : 1;
+      }
+
+      // True YIN: pick the FIRST local minimum below threshold
+      const threshold = 0.18;
+      let tau = -1;
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        if (yin[lag] < threshold) {
+          while (lag + 1 <= maxLag && yin[lag + 1] < yin[lag]) {
+            lag++;
+          }
+          tau = lag;
+          break;
         }
       }
 
-      if (bestLag < minLag || bestDiff > 0.24 || rms <= 0) return null;
-      const freq = sampleRate / bestLag;
-      if (freq < minFreq || freq > maxFreq) return null;
+      if (tau === -1) return this.detectHighNoteFFT();
+
+      // Parabolic interpolation for sub-sample frequency precision
+      const s0 = yin[tau - 1] !== undefined ? yin[tau - 1] : yin[tau];
+      const s1 = yin[tau];
+      const s2 = yin[tau + 1] !== undefined ? yin[tau + 1] : yin[tau];
+      const denom = 2 * (2 * s1 - s2 - s0);
+      const betterTau = Math.abs(denom) > 1e-6 ? tau + (s2 - s0) / denom : tau;
+
+      const freq = sampleRate / betterTau;
+      if (freq < minFreq || freq > 2100) return null;
       const midi = Math.round(69 + 12 * Math.log2(freq / 440));
       if (midi < 21 || midi > 108) return null;
-      return { midi, freq, confidence: 1 - bestDiff };
+
+      // Cross-check with FFT when pitch is high to avoid octave jumps
+      if (midi >= 73) {
+        const fftAlt = this.detectHighNoteFFT();
+        if (fftAlt) return fftAlt;
+      }
+
+      return { midi, freq, confidence: Math.max(0, 1 - s1) };
     }
 
     processFrame() {
@@ -289,27 +329,33 @@
       this.analyser.getFloatTimeDomainData(this.timeData);
       this.analyser.getFloatFrequencyData(this.freqData);
 
-      // Compute signal RMS
+      // Fast RMS on the most recent 2048 samples (~43ms) so soft attacks pop immediately
+      const rmsLen = Math.min(2048, this.timeData.length);
+      const rmsStart = this.timeData.length - rmsLen;
       let sumSq = 0;
-      for (let i = 0; i < this.timeData.length; i += 2) {
+      for (let i = rmsStart; i < this.timeData.length; i++) {
         const s = this.timeData[i];
         sumSq += s * s;
       }
-      const rms = Math.sqrt(sumSq / (this.timeData.length / 2));
+      const rms = Math.sqrt(sumSq / rmsLen);
+      const rmsJump = rms - this.prevRms;
+      this.prevRms = rms;
 
       // Report normalized visual level (~20Hz)
       if (this.cb.onLevel && nowMs - this.lastLevelEmitMs > 50) {
         this.lastLevelEmitMs = nowMs;
-        const visualLevel = Math.min(1, Math.max(0, (rms - 0.004) * 14 * this.sensitivity));
+        const visualLevel = Math.min(1, Math.max(0, (rms - 0.002) * 18 * this.sensitivity));
         this.cb.onLevel(visualLevel);
       }
 
-      // Calibration phase
+      // Robust 30th-percentile ambient noise calibration
       if (this.calibrating) {
         this.calibSamples.push(rms);
         if (nowMs >= this.calibEndTime) {
-          const avg = this.calibSamples.reduce((a, b) => a + b, 0) / Math.max(1, this.calibSamples.length);
-          this.noiseFloorRms = Math.max(0.006, Math.min(0.08, avg));
+          const sorted = [...this.calibSamples].sort((a, b) => a - b);
+          const idx = Math.floor(sorted.length * 0.30);
+          const p30 = sorted.length ? sorted[idx] : 0.006;
+          this.noiseFloorRms = Math.max(0.003, Math.min(0.05, p30));
           this.calibrating = false;
           if (this.cb.onStateChange) this.cb.onStateChange(true, false);
         }
@@ -324,43 +370,45 @@
         }
       }
 
-      // Dynamic RMS gate controlled by sensitivity
-      const rmsGate = Math.max(0.008, (this.noiseFloorRms * 2.1) / this.sensitivity);
+      // Sensitive RMS gate with lower floor for quiet upright/digital pianos
+      const rmsGate = Math.max(0.003, (this.noiseFloorRms * 1.9) / this.sensitivity);
       const isLoudEnough = rms >= rmsGate;
 
-      // 1. Targeted chord/note detection for WAIT mode (works even with chords!)
+      // 1. Targeted harmonic verification for WAIT mode (handles chords + repeated notes)
       if (this.expectedMidis && this.expectedMidis.size > 0 && isLoudEnough) {
-        const snrThreshold = 13 / Math.sqrt(this.sensitivity);
-        const absDbThreshold = -70 - (this.sensitivity - 1) * 10;
-        const onsetJumpDb = 6.5 / Math.sqrt(this.sensitivity);
+        const snrThreshold = 11.0 / Math.sqrt(this.sensitivity);
+        const absDbThreshold = -74 - (this.sensitivity - 1) * 10;
+        const reAttackDb = 4.5 / Math.sqrt(this.sensitivity);
 
         for (const midi of this.expectedMidis) {
           const { snr, absPeak } = this.computeHarmonicScore(midi);
-          const prev = this.expectedEnergy.get(midi);
-          const prevPeak = prev ? prev.peak : -110;
-          const prevActive = prev ? prev.active : false;
-          const lastTrig = this.expectedTriggered.get(midi) || 0;
+          const prevPeak = this.bandPeakDb.get(midi) ?? -115;
+          const prevActive = !!this.bandActive.get(midi);
+          const lastTrig = this.lastTriggeredMs.get(midi) || 0;
 
           const present = snr >= snrThreshold && absPeak >= absDbThreshold;
-          const reAttack = (absPeak - prevPeak) >= onsetJumpDb && absPeak >= absDbThreshold;
+          const reAttack = (absPeak - prevPeak) >= reAttackDb && absPeak >= absDbThreshold;
 
-          if (present && (!prevActive || reAttack) && (nowMs - lastTrig) > 190) {
-            this.expectedTriggered.set(midi, nowMs);
-            this.activeHeldMidis.set(midi, nowMs + 320);
+          if (present && (!prevActive || reAttack) && (nowMs - lastTrig) > 155) {
+            this.lastTriggeredMs.set(midi, nowMs);
+            this.activeHeldMidis.set(midi, nowMs + 340);
             if (this.cb.onHeard) this.cb.onHeard(midi);
-            if (this.cb.onNoteOn) this.cb.onNoteOn(midi, Math.min(1, rms * 8), 'mic');
+            if (this.cb.onNoteOn) this.cb.onNoteOn(midi, Math.min(1, rms * 10), 'mic');
           }
 
-          this.expectedEnergy.set(midi, { peak: absPeak, active: present });
+          this.bandPeakDb.set(midi, absPeak);
+          this.bandActive.set(midi, present);
         }
       } else if (this.expectedMidis && this.expectedMidis.size > 0) {
-        // Decay active state while room is quiet so repeated notes trigger immediately
+        // Decay active flag when quiet so a repeated note triggers immediately when struck again
         for (const midi of this.expectedMidis) {
-          this.expectedEnergy.set(midi, { peak: -100, active: false });
+          this.bandActive.set(midi, false);
+          const prev = this.bandPeakDb.get(midi);
+          if (prev !== undefined) this.bandPeakDb.set(midi, Math.max(-110, prev - 6));
         }
       }
 
-      // 2. General monophonic pitch detection for live feedback & FLOW mode
+      // 2. General monophonic pitch detection (for live keyboard glow + FLOW mode + paused testing)
       if (!isLoudEnough) {
         this.candidateMidi = null;
         this.candidateFrames = 0;
@@ -368,7 +416,7 @@
         return;
       }
 
-      const detected = this.detectFreePitch(rms);
+      const detected = this.detectFreePitchYIN(rms);
       if (detected) {
         if (detected.midi === this.candidateMidi) {
           this.candidateFrames++;
@@ -377,18 +425,22 @@
           this.candidateFrames = 1;
         }
 
-        if (this.candidateFrames >= 2 && (nowMs - this.lastFreeTriggerMs) > 150) {
-          if (detected.midi !== this.lastFreeMidi || (nowMs - this.lastFreeTriggerMs) > 380) {
+        const fastOnset = rmsJump > Math.max(0.008, this.noiseFloorRms * 1.4);
+        const needFrames = fastOnset ? 1 : 2;
+        if (this.candidateFrames >= needFrames && (nowMs - this.lastFreeTriggerMs) > 135) {
+          if (detected.midi !== this.lastFreeMidi || fastOnset || (nowMs - this.lastFreeTriggerMs) > 360) {
             this.lastFreeMidi = detected.midi;
             this.lastFreeTriggerMs = nowMs;
             if (this.cb.onHeard) this.cb.onHeard(detected.midi);
 
-            // Avoid double-triggering notes already handled by targeted WAIT detection
+            // Prevent double-triggering notes already accepted by targeted WAIT detection
             const alreadyHandled = this.expectedMidis && this.expectedMidis.has(detected.midi) &&
-              (nowMs - (this.expectedTriggered.get(detected.midi) || 0)) < 260;
+              (nowMs - (this.lastTriggeredMs.get(detected.midi) || 0)) < 260;
+
             if (!alreadyHandled) {
-              this.activeHeldMidis.set(detected.midi, nowMs + 320);
-              if (this.cb.onNoteOn) this.cb.onNoteOn(detected.midi, Math.min(1, rms * 8), 'mic');
+              this.activeHeldMidis.set(detected.midi, nowMs + 340);
+              if (this.cb.onLiveKey) this.cb.onLiveKey(detected.midi);
+              if (this.cb.onNoteOn) this.cb.onNoteOn(detected.midi, Math.min(1, rms * 10), 'mic');
             }
           }
         }
