@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'pbt-v031';
+const CACHE_NAME = 'pbt-v032';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,19 +8,19 @@ const CORE_ASSETS = [
   './mascot.png',
   './icon-512.png',
   './apple-touch-icon.png',
-  './css/theme.css',
-  './css/app.css',
-  './js/music.js',
-  './js/demos.js',
-  './js/midi-parser.js',
-  './js/idb-store.js',
-  './js/audio-transcriber.js',
-  './js/storage.js',
-  './js/audio.js',
-  './js/mic-detector.js',
-  './js/renderer.js',
-  './js/engine.js',
-  './js/app.js'
+  './css/theme.css?v=0.3.2',
+  './css/app.css?v=0.3.2',
+  './js/music.js?v=0.3.2',
+  './js/demos.js?v=0.3.2',
+  './js/midi-parser.js?v=0.3.2',
+  './js/idb-store.js?v=0.3.2',
+  './js/audio-transcriber.js?v=0.3.2',
+  './js/storage.js?v=0.3.2',
+  './js/audio.js?v=0.3.2',
+  './js/mic-detector.js?v=0.3.2',
+  './js/renderer.js?v=0.3.2',
+  './js/engine.js?v=0.3.2',
+  './js/app.js?v=0.3.2'
 ];
 
 self.addEventListener('install', (event) => {
@@ -49,7 +49,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first strategy with offline cache fallback
   event.respondWith(
     fetch(req)
       .then((res) => {
