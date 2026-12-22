@@ -764,6 +764,37 @@
   color: #FDBA74;
 }
 
+.voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(18, 26, 42, 0.85);
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.voice-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+.voice-btn.active {
+  background: rgba(56, 189, 248, 0.20);
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #E0F2FE;
+}
+.voice-btn.is-muted {
+  opacity: 0.58;
+  color: var(--text-muted);
+}
+
 .mic-btn {
   display: inline-flex;
   align-items: center;
@@ -1656,10 +1687,12 @@ button.add-card:hover {
   .input-badge {
     display: none;
   }
+  .voice-txt,
   .mic-txt,
   .mic-meter {
     display: none;
   }
+  .voice-btn,
   .mic-btn {
     padding: 0 8px;
   }
