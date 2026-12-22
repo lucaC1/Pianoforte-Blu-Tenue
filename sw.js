@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'pbt-v035';
+const CACHE_NAME = 'pbt-v036';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,20 +8,20 @@ const CORE_ASSETS = [
   './mascot.png',
   './icon-512.png',
   './apple-touch-icon.png',
-  './css/theme.css?v=0.3.5',
-  './css/app.css?v=0.3.5',
-  './js/music.js?v=0.3.5',
-  './js/song-mindflayer.js?v=0.3.5',
-  './js/demos.js?v=0.3.5',
-  './js/midi-parser.js?v=0.3.5',
-  './js/idb-store.js?v=0.3.5',
-  './js/audio-transcriber.js?v=0.3.5',
-  './js/storage.js?v=0.3.5',
-  './js/audio.js?v=0.3.5',
-  './js/mic-detector.js?v=0.3.5',
-  './js/renderer.js?v=0.3.5',
-  './js/engine.js?v=0.3.5',
-  './js/app.js?v=0.3.5'
+  './css/theme.css?v=0.3.6',
+  './css/app.css?v=0.3.6',
+  './js/music.js?v=0.3.6',
+  './js/song-mindflayer.js?v=0.3.6',
+  './js/demos.js?v=0.3.6',
+  './js/midi-parser.js?v=0.3.6',
+  './js/idb-store.js?v=0.3.6',
+  './js/audio-transcriber.js?v=0.3.6',
+  './js/storage.js?v=0.3.6',
+  './js/audio.js?v=0.3.6',
+  './js/mic-detector.js?v=0.3.6',
+  './js/renderer.js?v=0.3.6',
+  './js/engine.js?v=0.3.6',
+  './js/app.js?v=0.3.6'
 ];
 
 self.addEventListener('install', (event) => {
@@ -53,7 +53,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res && res.ok) {
+        if (res && res.status === 200) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }

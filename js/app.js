@@ -701,7 +701,7 @@
     $('audio-progress-text').textContent = text;
   }
 
-  async function runTranscriptionOnBlob(blob, titleHint, sourceArtist, precomputedNotes = null, precomputedBpm = null) {
+  async function runTranscriptionOnBlob(blob, titleHint, sourceArtist, precomputedNotes = null, precomputedBpm = null, precomputedKey = null) {
     pendingAudioBlob = blob;
     pendingAudioMime = blob.type || 'audio/mpeg';
     pendingAudioTitleHint = titleHint || 'Canzone Importata';
@@ -710,8 +710,12 @@
     $('link-feedback-box').classList.add('hidden');
 
     try {
-      let res;
+      let res = null;
+      let usedAi = false;
+      let detectedKey = precomputedKey || '';
+
       if (precomputedNotes && precomputedNotes.length > 0) {
+        usedAi = true;
         setProgress(100, 'Note estratte con AI dal server ponte!');
         res = {
           notes: precomputedNotes,
@@ -721,12 +725,75 @@
           timeSignature: { numerator: 4, denominator: 4 }
         };
       } else {
-        setProgress(4, 'Avvio analisi musicale...');
-        res = await PBT.audioTranscriber.transcribeBlob(
-          blob,
-          { mode: trMode, density: trDensity },
-          (pct, label) => setProgress(pct, label)
-        );
+        // Try local AI bridge (Spotify Basic Pitch ONNX + PyAV) before client-side FFT fallback
+        try {
+          let aiBridgeUrl = '';
+          const configuredBridge = ($('bridge-url-input').value.trim() || prefs.bridgeUrl || '').replace(/\/+$/, '');
+          const foundBridge = await probeLocalBridge();
+          if (foundBridge && Array.isArray(foundBridge.supports) && foundBridge.supports.includes('basic-pitch-ai')) {
+            aiBridgeUrl = foundBridge.url;
+          } else if (configuredBridge) {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 1400) : null;
+            try {
+              const hr = await fetch(`${configuredBridge}/api/health`, ctrl ? { signal: ctrl.signal } : undefined);
+              if (hr.ok) {
+                const hd = await hr.json().catch(() => ({}));
+                if (hd && hd.ok && Array.isArray(hd.supports) && hd.supports.includes('basic-pitch-ai')) {
+                  aiBridgeUrl = configuredBridge;
+                }
+              }
+            } catch (_) {}
+            finally { if (timer) clearTimeout(timer); }
+          }
+
+          if (aiBridgeUrl) {
+            const mime = (blob.type || '').toLowerCase();
+            let ext = '.mp3';
+            if (mime.includes('mp4') || mime.includes('m4a')) ext = '.m4a';
+            else if (mime.includes('wav')) ext = '.wav';
+            else if (mime.includes('ogg') || mime.includes('opus')) ext = '.ogg';
+            else if (mime.includes('webm')) ext = '.webm';
+            else if (mime.includes('flac')) ext = '.flac';
+            else if (mime.includes('aac')) ext = '.aac';
+
+            setProgress(18, 'Analisi con AI Spotify Basic Pitch (può richiedere 5–15s)...');
+            const aiResp = await fetch(
+              `${aiBridgeUrl}/api/transcribe-file?mode=${encodeURIComponent(trMode)}&density=${encodeURIComponent(trDensity)}&ext=${encodeURIComponent(ext)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/octet-stream' },
+                body: blob
+              }
+            );
+            if (aiResp.ok) {
+              const aiData = await aiResp.json().catch(() => null);
+              if (aiData && aiData.ok && Array.isArray(aiData.notes) && aiData.notes.length >= 4) {
+                usedAi = true;
+                detectedKey = aiData.key || '';
+                setProgress(100, 'Note estratte con AI Spotify Basic Pitch!');
+                res = {
+                  notes: aiData.notes,
+                  bpm: aiData.bpm || 112,
+                  duration: M.getSongDuration({ notes: aiData.notes }),
+                  range: M.computeSongRange(aiData.notes),
+                  timeSignature: { numerator: 4, denominator: 4 }
+                };
+              }
+            }
+          }
+        } catch (_) {
+          // Silently fall back to client-side FFT transcriber
+        }
+
+        if (!res) {
+          setProgress(4, 'Avvio analisi musicale...');
+          res = await PBT.audioTranscriber.transcribeBlob(
+            blob,
+            { mode: trMode, density: trDensity },
+            (pct, label) => setProgress(pct, label)
+          );
+        }
       }
 
       if (!res.notes || res.notes.length === 0) {
@@ -763,8 +830,9 @@
       $('audio-res-info').innerHTML = `
         <strong>Note estratte:</strong> ${res.notes.length} &bull;
         <strong>BPM stimato:</strong> ${res.bpm} &bull;
-        <strong>Durata:</strong> ${M.formatTime(res.duration)}<br>
+        <strong>Durata:</strong> ${M.formatTime(res.duration)}${detectedKey ? ` &bull; <strong>Tonalità:</strong> ${detectedKey}` : ''}<br>
         <strong>Estensione:</strong> ${M.midiToName(res.range.minMidi)} → ${M.midiToName(res.range.maxMidi)} &bull;
+        ${usedAi ? '<span class="badge badge-karaoke">AI Basic Pitch</span> ' : ''}
         <span class="badge badge-karaoke">Base Karaoke inclusa</span>
       `;
       $('audio-result-box').classList.remove('hidden');
@@ -845,15 +913,17 @@
     // 1. If a bridge server is configured/detected, use it first for Suno & YouTube
     if (bridge) {
       const callBridge = async (baseUrl) => {
-        setProgress(12, `Download da ${parsed.platform === 'youtube' ? 'YouTube' : 'Suno'} via server ponte...`);
-        const endpoint = parsed.platform === 'suno' ? `${baseUrl}/api/suno?url=${encodeURIComponent(parsed.cleanUrl)}` : `${baseUrl}/api/convert`;
-        return parsed.platform === 'suno'
-          ? fetch(endpoint)
-          : fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: parsed.cleanUrl, mode: trMode, density: trDensity })
-          });
+        setProgress(12, `Download & analisi AI da ${parsed.platform === 'youtube' ? 'YouTube' : 'Suno'}...`);
+        const convertResp = await fetch(`${baseUrl}/api/convert`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: parsed.cleanUrl, mode: trMode, density: trDensity })
+        });
+        if (parsed.platform === 'suno' && (convertResp.status === 404 || convertResp.status === 405)) {
+          // Transparent fallback for Cloudflare Worker (supports GET /api/suno only)
+          return fetch(`${baseUrl}/api/suno?url=${encodeURIComponent(parsed.cleanUrl)}`);
+        }
+        return convertResp;
       };
 
       try {
@@ -882,7 +952,8 @@
                 data.title || (parsed.platform === 'youtube' ? 'Canzone YouTube' : 'Canzone Suno'),
                 parsed.platform === 'youtube' ? 'Da YouTube' : 'Da Suno',
                 data.notes || null,
-                data.bpm || null
+                data.bpm || null,
+                data.key || null
               );
               return;
             }
@@ -903,14 +974,25 @@
           }
         } catch (_) {}
         $('audio-progress-wrap').classList.add('hidden');
-        showLinkFallback(`
-          <div><strong>Il server ponte ha risposto con un errore:</strong> ${errDetail}</div>
-          <div class="link-feedback-actions">
-            <button class="btn btn-primary btn-sm" type="button" id="fb-go-rec">🎙 Registra mentre la ascolti</button>
-            <button class="btn btn-secondary btn-sm" type="button" id="fb-go-file">🎵 Ho già l’MP3</button>
-          </div>
-          <small style="color:var(--text-muted)">Controlla la finestra nera di <code>AVVIA_PONTE.bat</code> oppure riprova con un altro link.</small>
-        `);
+        if (parsed.platform === 'suno') {
+          showLinkFallback(`
+            <div><strong>${errDetail}</strong></div>
+            <div class="link-feedback-actions">
+              <a class="btn btn-primary btn-sm" href="${parsed.cleanUrl}" target="_blank" rel="noopener">1. Apri su Suno (⋮ → Download Audio)</a>
+              <button class="btn btn-secondary btn-sm" type="button" id="fb-go-file">2. Carica l’MP3 (con AI)</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="fb-go-rec">🎙 Registra</button>
+            </div>
+          `);
+        } else {
+          showLinkFallback(`
+            <div><strong>Il server ponte ha risposto con un errore:</strong> ${errDetail}</div>
+            <div class="link-feedback-actions">
+              <button class="btn btn-primary btn-sm" type="button" id="fb-go-rec">🎙 Registra mentre la ascolti</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="fb-go-file">🎵 Ho già l’MP3</button>
+            </div>
+            <small style="color:var(--text-muted)">Controlla la finestra nera di <code>AVVIA_PONTE.bat</code> oppure riprova con un altro link.</small>
+          `);
+        }
         const gf = $('fb-go-file');
         const gr = $('fb-go-rec');
         if (gf) gf.addEventListener('click', () => setImportTab('file'));
