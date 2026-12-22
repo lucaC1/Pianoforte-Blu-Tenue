@@ -18,6 +18,8 @@
   <script defer src="js/music.js"></script>
   <script defer src="js/demos.js"></script>
   <script defer src="js/midi-parser.js"></script>
+  <script defer src="js/idb-store.js"></script>
+  <script defer src="js/audio-transcriber.js"></script>
   <script defer src="js/storage.js"></script>
   <script defer src="js/audio.js"></script>
   <script defer src="js/mic-detector.js"></script>
@@ -44,7 +46,7 @@
           <button id="btn-open-add" class="btn btn-primary btn-lg" type="button">
             <span class="btn-icon">+</span> Aggiungi Brano
           </button>
-          <span class="version-pill">v0.2.0</span>
+          <span class="version-pill">v0.3.1</span>
         </div>
       </header>
 
@@ -68,6 +70,7 @@
 
       <footer class="home-footer">
         <span>Tip: su computer puoi anche suonare con la tastiera (<strong>A–K</strong> intorno al Do4).</span>
+        <span id="storage-usage" class="storage-usage">Archivio audio locale: 0 MB</span>
       </footer>
     </div>
   </section>
@@ -263,6 +266,17 @@
           <input id="vol-metro" type="range" min="0" max="1" step="0.05" value="0">
           <output id="vol-metro-val">0%</output>
         </label>
+        <label id="row-vol-karaoke" class="slider-row">
+          <span>Voce / Base</span>
+          <input id="vol-karaoke" type="range" min="0" max="1" step="0.05" value="0.3">
+          <output id="vol-karaoke-val">30%</output>
+        </label>
+        <label id="row-karaoke-offset" class="slider-row hidden">
+          <span>Sync Base</span>
+          <input id="karaoke-offset" type="range" min="-500" max="500" step="10" value="0">
+          <output id="karaoke-offset-val">0ms</output>
+        </label>
+        <p id="karaoke-hint" class="midi-hint hidden">Base originale lieve in sottofondo (default 30%): si ferma senza click quando aspetti una nota in WAIT.</p>
       </div>
 
       <div class="drawer-section">
@@ -344,6 +358,16 @@
         <button class="icon-btn" type="button" data-close-modal="modal-add" aria-label="Chiudi">×</button>
       </div>
       <div class="add-grid">
+        <button id="add-link" class="add-card add-card-accent" type="button">
+          <span class="add-emoji">🔗</span>
+          <strong>Link Suno / YouTube</strong>
+          <small>Incolla un link per estrarre la melodia e tenere la base karaoke sotto</small>
+        </button>
+        <button id="add-audio" class="add-card" type="button">
+          <span class="add-emoji">🎵</span>
+          <strong>Audio / Registra Canzone</strong>
+          <small>Carica MP3/WAV/M4A o registra dal microfono e converti in note</small>
+        </button>
         <button id="add-manual" class="add-card" type="button">
           <span class="add-emoji">⌨</span>
           <strong>Scrivi le Note</strong>
@@ -360,13 +384,118 @@
           <small>Ripristina un brano .piano.json esportato</small>
         </button>
         <div class="add-card add-card-soon">
-          <span class="add-emoji">🎤</span>
-          <strong>Audio Karaoke &amp; Foto OMR</strong>
-          <small>In arrivo in Fase 2 (voce + microfono piano reale) e Fase 5 (foto spartiti)</small>
+          <span class="add-emoji">📷</span>
+          <strong>Foto Spartito (OMR)</strong>
+          <small>In arrivo nella Fase 5: scatta una foto allo spartito cartaceo</small>
         </div>
       </div>
       <input id="file-midi-input" type="file" accept=".mid,.midi,.kar,audio/midi,audio/x-midi" class="hidden">
       <input id="file-json-input" type="file" accept=".json,application/json" class="hidden">
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: LINK SUNO / YOUTUBE & AUDIO ======================== -->
+  <div id="modal-audio-import" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-audio-title">
+    <div class="modal-backdrop" data-close-modal="modal-audio-import"></div>
+    <div class="modal-card modal-card-lg">
+      <div class="modal-head">
+        <h3 id="modal-audio-title">Converti Canzone in Note Piano</h3>
+        <button class="icon-btn" type="button" data-close-modal="modal-audio-import" aria-label="Chiudi">×</button>
+      </div>
+
+      <div class="import-tabs" role="tablist" aria-label="Sorgente audio">
+        <button class="import-tab active" type="button" data-import-tab="link" role="tab">🔗 Link Suno / YT</button>
+        <button class="import-tab" type="button" data-import-tab="file" role="tab">🎵 File Audio</button>
+        <button class="import-tab" type="button" data-import-tab="record" role="tab">🎙 Registra</button>
+      </div>
+
+      <!-- TAB: LINK SUNO / YOUTUBE -->
+      <div id="tab-pane-link" class="import-pane active">
+        <label class="field">
+          <span>Incolla il link di Suno o YouTube</span>
+          <input id="audio-link-input" type="url" placeholder="https://suno.com/song/... oppure https://youtu.be/...">
+        </label>
+        <div class="import-row-actions">
+          <button id="btn-parse-link" class="btn btn-primary" type="button">Analizza &amp; Converti Link</button>
+        </div>
+        <div id="link-feedback-box" class="link-feedback-box hidden"></div>
+
+        <details class="bridge-settings">
+          <summary>⚙ Server Ponte per Link diretti (Suno / YouTube)</summary>
+          <p class="bridge-help">
+            I browser bloccano per sicurezza il download diretto da YouTube e dalle pagine Suno.
+            Inserisci qui l’URL del tuo ponte gratuito (già pronto in <code>backend-bridge/</code> su Drive) per convertire i link con 1 click:
+          </p>
+          <div class="bridge-input-row">
+            <input id="bridge-url-input" type="url" placeholder="https://tuo-worker.workers.dev oppure http://127.0.0.1:8000">
+            <button id="btn-bridge-test" class="btn btn-secondary btn-sm" type="button">Verifica</button>
+          </div>
+          <p id="bridge-status" class="midi-hint">Nessun server ponte configurato (puoi comunque caricare l’MP3 o registrare al volo!).</p>
+        </details>
+      </div>
+
+      <!-- TAB: FILE AUDIO -->
+      <div id="tab-pane-file" class="import-pane hidden">
+        <button id="btn-pick-audio-file" class="dropzone-btn" type="button">
+          <span class="drop-emoji">🎧</span>
+          <strong>Scegli un file audio</strong>
+          <small>MP3, WAV, M4A, OGG o WebM (es. scaricato da Suno) — la canzone resta salvata come base karaoke sotto!</small>
+        </button>
+        <input id="audio-file-input" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" class="hidden">
+      </div>
+
+      <!-- TAB: REGISTRA -->
+      <div id="tab-pane-record" class="import-pane hidden">
+        <div class="rec-panel">
+          <p class="rec-desc">Avvia la canzone da YouTube, Suno o dal vivo e premi <strong>Registra</strong>: l’app estrae la melodia e salva la registrazione come base karaoke.</p>
+          <div class="rec-timer-row">
+            <span id="rec-dot" class="rec-dot hidden"></span>
+            <span id="rec-timer" class="rec-timer">0:00</span>
+          </div>
+          <div class="rec-meter-bar"><span id="rec-meter-fill"></span></div>
+          <button id="btn-rec-toggle" class="btn btn-primary btn-lg" type="button">⏺ Inizia Registrazione</button>
+        </div>
+      </div>
+
+      <!-- OPZIONI CONDIVISE TRASCRIZIONE -->
+      <div class="transcribe-opts">
+        <div class="transcribe-opt">
+          <span>Stile estrazione</span>
+          <div class="seg-group" id="tr-mode-group">
+            <button class="seg-btn active" type="button" data-tr-mode="melody">Solo Melodia</button>
+            <button class="seg-btn" type="button" data-tr-mode="both">Melodia + Basso</button>
+          </div>
+        </div>
+        <div class="transcribe-opt">
+          <span>Difficoltà</span>
+          <div class="seg-group" id="tr-density-group">
+            <button class="seg-btn" type="button" data-tr-density="easy">Facile</button>
+            <button class="seg-btn active" type="button" data-tr-density="balanced">Bilanciata</button>
+            <button class="seg-btn" type="button" data-tr-density="detailed">Dettagliata</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PROGRESS BAR -->
+      <div id="audio-progress-wrap" class="progress-wrap hidden">
+        <div class="progress-bar"><span id="audio-progress-fill"></span></div>
+        <div id="audio-progress-text" class="progress-text">Elaborazione...</div>
+      </div>
+
+      <!-- ANTEPRIMA RISULTATO -->
+      <div id="audio-result-box" class="audio-result-box hidden">
+        <label class="field">
+          <span>Titolo del brano</span>
+          <input id="audio-res-title" type="text" maxlength="80">
+        </label>
+        <div id="audio-res-info" class="midi-preview-info"></div>
+        <div class="modal-actions modal-actions-wrap">
+          <button id="btn-audio-recalc" class="btn btn-ghost btn-sm" type="button">↻ Ricalcola</button>
+          <button id="btn-audio-preview" class="btn btn-secondary btn-sm" type="button">▶ Ascolta</button>
+          <button id="btn-audio-edit" class="btn btn-secondary btn-sm" type="button">✎ Editor</button>
+          <button id="btn-audio-save-play" class="btn btn-primary" type="button">Salva &amp; Suona</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -397,6 +526,10 @@
       <div class="modal-head">
         <h3 id="modal-summary-title">Brano Completato!</h3>
         <button class="icon-btn" type="button" data-close-modal="modal-summary" aria-label="Chiudi">×</button>
+      </div>
+      <div class="summary-mascot-wrap">
+        <img class="summary-mascot-img" src="mascot.png" alt="Mind Flayer elegante blu tenue al pianoforte" width="118" height="118">
+        <blockquote id="sum-quote" class="summary-quote"></blockquote>
       </div>
       <div class="summary-stats">
         <div class="stat-box">

@@ -22,6 +22,60 @@
   let micCtaDismissed = false;
   let toastTimer = null;
 
+  // Audio / Suno / YouTube import state
+  let trMode = 'melody';
+  let trDensity = 'balanced';
+  let pendingAudioBlob = null;
+  let pendingAudioMime = 'audio/mpeg';
+  let pendingAudioSong = null;
+  let pendingAudioTitleHint = 'Canzone Importata';
+  let audioPreviewTimer = null;
+  let audioPreviewEl = null;
+  let mediaRecorder = null;
+  let recChunks = [];
+  let recStream = null;
+  let recCtx = null;
+  let recRafId = null;
+  let recStartMs = 0;
+  let recTimerId = null;
+  let lastQuoteIdx = -1;
+
+  const MINDFLAYER_QUOTES = [
+    'Impeccabile come uno smoking in blu tenue: ogni nota era tagliata su misura per i tuoi tasti.',
+    'La vera eleganza non è correre, ma saper aspettare il battito giusto con il papillon dritto.',
+    'Dita sicure, postura regale: anche un accordo ribelle si inchina a un buon taglio sartoriale.',
+    'Le pause sono il silenzio della seta; le note sono il punto luce che fa brillare tutto l’abito.',
+    'Che esecuzione raffinata: il blu tenue non passa mai di moda, e nemmeno la tua costanza.',
+    'Un errore è solo un’imbastitura: si rifinisce il bordo e si esce in passerella ancora più forti.',
+    'Ottima armonia! Saper alternare mano destra e sinistra è come abbinare rever lucidi e camicia bianca.',
+    'Non cercare la perfezione al primo giro: anche i capolavori di alta moda nascono da prove pazienti.',
+    'Brillante come un fazzoletto da taschino piegato a regola d’arte: continua così, virtuoso!',
+    'Ogni battuta suonata oggi è una cucitura in più sul tuo stile personale al pianoforte.',
+    'Equilibrio, carattere e un pizzico di audacia: il miglior accessorio resta sempre un tocco deciso.',
+    'Stile senza tempo sui tasti bianchi e neri: ripeti il brano e rendilo una collezione esclusiva.'
+  ];
+
+  function pickMindFlayerQuote() {
+    let idx = Math.floor(Math.random() * MINDFLAYER_QUOTES.length);
+    if (MINDFLAYER_QUOTES.length > 1 && idx === lastQuoteIdx) {
+      idx = (idx + 1) % MINDFLAYER_QUOTES.length;
+    }
+    lastQuoteIdx = idx;
+    return MINDFLAYER_QUOTES[idx];
+  }
+
+  async function updateStorageUsage() {
+    const el = $('storage-usage');
+    if (!el || !PBT.idbStore || typeof PBT.idbStore.getTotalBytes !== 'function') return;
+    try {
+      const bytes = await PBT.idbStore.getTotalBytes();
+      const mb = bytes / (1024 * 1024);
+      el.textContent = bytes > 0
+        ? `Archivio audio locale: ${mb < 0.1 ? '< 0.1' : mb.toFixed(1)} MB`
+        : 'Archivio audio locale: 0 MB';
+    } catch (_) {}
+  }
+
   function showToast(msg, ms = 2600) {
     const el = $('toast');
     if (!el) return;
@@ -60,8 +114,9 @@
     const dur = M.formatTime(M.getSongDuration(song));
     const stats = S.getStats(song.id);
     const hasLyrics = song.lyrics && song.lyrics.length > 0;
-    const badgeClass = isDemo ? 'badge-demo' : (song.sourceType === 'midi' ? 'badge-midi' : 'badge-manual');
-    const badgeText = isDemo ? (song.level || 'Demo') : (song.sourceType === 'midi' ? 'MIDI' : 'Manuale');
+    const hasKaraoke = !!(song.karaokeAudio && song.karaokeAudio.blobKey);
+    const badgeClass = isDemo ? 'badge-demo' : (song.sourceType === 'midi' ? 'badge-midi' : (song.sourceType === 'audio' ? 'badge-audio' : 'badge-manual'));
+    const badgeText = isDemo ? (song.level || 'Demo') : (song.sourceType === 'midi' ? 'MIDI' : (song.sourceType === 'audio' ? 'Audio' : 'Manuale'));
 
     card.innerHTML = `
       <div class="song-card-top">
@@ -75,6 +130,7 @@
         <span>${song.notes.length} note</span>
         <span>${song.bpm} BPM</span>
         <span>${dur}</span>
+        ${hasKaraoke ? '<span class="badge badge-karaoke">Karaoke</span>' : ''}
         ${hasLyrics ? '<span class="badge badge-karaoke">Testo</span>' : ''}
       </div>
       ${stats ? `<div class="song-stat">Migliore: ${stats.bestAccuracy}% &bull; Combo ×${stats.bestCombo}</div>` : ''}
@@ -125,6 +181,7 @@
         userGrid.appendChild(createSongCard(s, false));
       }
     }
+    updateStorageUsage();
   }
 
   /* ==================== EDITOR MANUALE ==================== */
@@ -360,6 +417,7 @@
     audio.setGuideVolume(prefs.guideVolume);
     audio.setUserVolume(prefs.userVolume);
     audio.setMetronomeVolume(prefs.metroVolume);
+    audio.setKaraokeVolume(prefs.karaokeVolume !== undefined ? prefs.karaokeVolume : 0.30);
 
     document.querySelectorAll('.mode-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.mode === prefs.mode);
@@ -371,10 +429,14 @@
     $('vol-user-val').textContent = `${Math.round(prefs.userVolume * 100)}%`;
     $('vol-metro').value = prefs.metroVolume;
     $('vol-metro-val').textContent = `${Math.round(prefs.metroVolume * 100)}%`;
+    const kVol = prefs.karaokeVolume !== undefined ? prefs.karaokeVolume : 0.30;
+    $('vol-karaoke').value = kVol;
+    $('vol-karaoke-val').textContent = `${Math.round(kVol * 100)}%`;
     $('opt-countin').checked = !!prefs.countIn;
     $('mic-sens').value = prefs.micSensitivity;
     $('mic-sens-val').textContent = `${Math.round(prefs.micSensitivity * 100)}%`;
     $('opt-mic-echo').checked = !!prefs.micEchoCancel;
+    $('bridge-url-input').value = prefs.bridgeUrl || '';
 
     markOptGroup('opt-hand', prefs.handFilter);
     markOptGroup('opt-range', prefs.rangePreset);
@@ -561,8 +623,17 @@
           pill.className = 'play-status-pill is-good';
         }
       },
+      onKaraokeState(hasKaraoke, offsetMs) {
+        $('row-vol-karaoke').classList.toggle('hidden', !hasKaraoke);
+        $('row-karaoke-offset').classList.toggle('hidden', !hasKaraoke);
+        $('karaoke-hint').classList.toggle('hidden', !hasKaraoke);
+        $('karaoke-offset').value = String(offsetMs || 0);
+        $('karaoke-offset-val').textContent = `${offsetMs || 0}ms`;
+      },
       onComplete(stats) {
         if (currentSong) S.saveStats(currentSong.id, stats);
+        const quoteEl = $('sum-quote');
+        if (quoteEl) quoteEl.textContent = `“${pickMindFlayerQuote()}”`;
         $('sum-accuracy').textContent = `${stats.accuracy}%`;
         $('sum-notes').textContent = `${stats.correct}/${stats.total}`;
         $('sum-combo').textContent = String(stats.maxCombo);
@@ -578,6 +649,357 @@
     }
   }
 
+  /* ==================== AUDIO / SUNO / YOUTUBE IMPORT ==================== */
+  function setImportTab(tabName) {
+    document.querySelectorAll('.import-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.importTab === tabName);
+    });
+    ['link', 'file', 'record'].forEach((t) => {
+      $(`tab-pane-${t}`).classList.toggle('hidden', t !== tabName);
+    });
+    if (tabName !== 'record') stopRecordingIfActive(false);
+  }
+
+  function openAudioImportModal(defaultTab = 'link') {
+    stopAudioPreview();
+    $('audio-progress-wrap').classList.add('hidden');
+    $('audio-result-box').classList.add('hidden');
+    $('link-feedback-box').classList.add('hidden');
+    $('bridge-url-input').value = prefs.bridgeUrl || '';
+    pendingAudioSong = null;
+    pendingAudioBlob = null;
+    setImportTab(defaultTab);
+    closeModal('modal-add');
+    openModal('modal-audio-import');
+  }
+
+  function stopAudioPreview() {
+    if (audioPreviewTimer) {
+      clearTimeout(audioPreviewTimer);
+      audioPreviewTimer = null;
+    }
+    if (audioPreviewEl) {
+      try { audioPreviewEl.pause(); audioPreviewEl.src = ''; } catch (_) {}
+      audioPreviewEl = null;
+    }
+    if (audio) audio.stopAll();
+    const btn = $('btn-audio-preview');
+    if (btn) btn.textContent = '▶ Ascolta';
+  }
+
+  function base64ToBlob(base64, mimeType) {
+    const clean = base64.includes(',') ? base64.split(',')[1] : base64;
+    const bin = atob(clean);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mimeType || 'audio/mpeg' });
+  }
+
+  function setProgress(pct, text) {
+    $('audio-progress-wrap').classList.remove('hidden');
+    $('audio-progress-fill').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    $('audio-progress-text').textContent = text;
+  }
+
+  async function runTranscriptionOnBlob(blob, titleHint, sourceArtist, precomputedNotes = null, precomputedBpm = null) {
+    pendingAudioBlob = blob;
+    pendingAudioMime = blob.type || 'audio/mpeg';
+    pendingAudioTitleHint = titleHint || 'Canzone Importata';
+    stopAudioPreview();
+    $('audio-result-box').classList.add('hidden');
+    $('link-feedback-box').classList.add('hidden');
+
+    try {
+      let res;
+      if (precomputedNotes && precomputedNotes.length > 0) {
+        setProgress(100, 'Note estratte con AI dal server ponte!');
+        res = {
+          notes: precomputedNotes,
+          bpm: precomputedBpm || 112,
+          duration: M.getSongDuration({ notes: precomputedNotes }),
+          range: M.computeSongRange(precomputedNotes),
+          timeSignature: { numerator: 4, denominator: 4 }
+        };
+      } else {
+        setProgress(4, 'Avvio analisi musicale...');
+        res = await PBT.audioTranscriber.transcribeBlob(
+          blob,
+          { mode: trMode, density: trDensity },
+          (pct, label) => setProgress(pct, label)
+        );
+      }
+
+      if (!res.notes || res.notes.length === 0) {
+        $('audio-progress-wrap').classList.add('hidden');
+        showToast('Nessuna nota chiara trovata: prova "Dettagliata" o un brano più definito.', 3600);
+        return;
+      }
+
+      const id = `audio_${Date.now()}`;
+      pendingAudioSong = {
+        schemaVersion: '1.0',
+        id,
+        title: titleHint || 'Canzone Importata',
+        artist: sourceArtist || 'Audio + Karaoke',
+        sourceType: 'audio',
+        bpm: res.bpm,
+        timeSignature: res.timeSignature,
+        range: res.range,
+        tracks: [
+          { id: 'rh', name: 'Melodia (Destra)', hand: 'right', color: '#38BDF8' },
+          { id: 'lh', name: 'Basso (Sinistra)', hand: 'left', color: '#9333EA' }
+        ],
+        notes: res.notes,
+        lyrics: [],
+        karaokeAudio: {
+          blobKey: `karaoke_${id}`,
+          mimeType: pendingAudioMime,
+          offsetMs: 0,
+          defaultVolume: 0.30
+        }
+      };
+
+      $('audio-res-title').value = pendingAudioSong.title;
+      $('audio-res-info').innerHTML = `
+        <strong>Note estratte:</strong> ${res.notes.length} &bull;
+        <strong>BPM stimato:</strong> ${res.bpm} &bull;
+        <strong>Durata:</strong> ${M.formatTime(res.duration)}<br>
+        <strong>Estensione:</strong> ${M.midiToName(res.range.minMidi)} → ${M.midiToName(res.range.maxMidi)} &bull;
+        <span class="badge badge-karaoke">Base Karaoke inclusa</span>
+      `;
+      $('audio-result-box').classList.remove('hidden');
+      showToast(`Trovate ${res.notes.length} note!`, 2400);
+    } catch (err) {
+      $('audio-progress-wrap').classList.add('hidden');
+      showToast(`Errore analisi audio: ${err.message}`, 4000);
+    }
+  }
+
+  function showLinkFallback(html, isWarn = true) {
+    const box = $('link-feedback-box');
+    box.className = 'link-feedback-box' + (isWarn ? ' is-warn' : '');
+    box.innerHTML = html;
+    box.classList.remove('hidden');
+  }
+
+  async function handleAnalyzeLink() {
+    const raw = $('audio-link-input').value.trim();
+    const parsed = PBT.audioTranscriber.parseMediaUrl(raw);
+    const bridge = ($('bridge-url-input').value.trim() || prefs.bridgeUrl || '').replace(/\/+$/, '');
+    if (bridge !== prefs.bridgeUrl) {
+      prefs = S.savePrefs({ bridgeUrl: bridge });
+    }
+
+    if (parsed.platform === 'unknown') {
+      showLinkFallback('Incolla un link valido di <strong>Suno</strong> (<code>suno.com/song/...</code>), <strong>YouTube</strong> (<code>youtu.be/...</code> o <code>youtube.com/watch?v=...</code>) oppure un link diretto <code>.mp3</code>.');
+      return;
+    }
+
+    $('link-feedback-box').classList.add('hidden');
+
+    // 1. If a bridge server is configured, try it first for Suno & YouTube
+    if (bridge) {
+      try {
+        setProgress(12, `Download da ${parsed.platform === 'youtube' ? 'YouTube' : 'Suno'} via server ponte...`);
+        const endpoint = parsed.platform === 'suno' ? `${bridge}/api/suno?url=${encodeURIComponent(parsed.cleanUrl)}` : `${bridge}/api/convert`;
+        const resp = parsed.platform === 'suno'
+          ? await fetch(endpoint)
+          : await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: parsed.cleanUrl, mode: trMode, density: trDensity })
+          });
+
+        if (resp.ok) {
+          const ct = resp.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const data = await resp.json();
+            if (data.audioBase64) {
+              const blob = base64ToBlob(data.audioBase64, data.mimeType || 'audio/mpeg');
+              await runTranscriptionOnBlob(
+                blob,
+                data.title || (parsed.platform === 'youtube' ? 'Canzone YouTube' : 'Canzone Suno'),
+                parsed.platform === 'youtube' ? 'Da YouTube' : 'Da Suno',
+                data.notes || null,
+                data.bpm || null
+              );
+              return;
+            }
+          } else {
+            const title = decodeURIComponent(resp.headers.get('x-song-title') || '') || 'Canzone Suno';
+            const blob = await resp.blob();
+            await runTranscriptionOnBlob(blob, title, 'Da Suno');
+            return;
+          }
+        }
+        $('audio-progress-wrap').classList.add('hidden');
+      } catch (_) {
+        $('audio-progress-wrap').classList.add('hidden');
+      }
+    }
+
+    // 2. Direct MP3 attempt for Suno UUID / direct audio URLs
+    if (parsed.directMp3Url) {
+      try {
+        setProgress(10, 'Tentativo scaricamento diretto...');
+        const resp = await fetch(parsed.directMp3Url);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          const title = parsed.platform === 'suno' ? `Suno ${parsed.id.slice(0, 6)}` : 'Brano Audio';
+          await runTranscriptionOnBlob(blob, title, parsed.platform === 'suno' ? 'Da Suno' : 'Da URL');
+          return;
+        }
+      } catch (_) {
+        // Expected when browser blocks CORS from cdn1.suno.ai
+      }
+      $('audio-progress-wrap').classList.add('hidden');
+    }
+
+    // 3. Honest, super-practical one-click fallback UI
+    if (parsed.platform === 'suno') {
+      const dlHtml = parsed.directMp3Url
+        ? `<a class="btn btn-primary btn-sm" href="${parsed.directMp3Url}" target="_blank" rel="noopener">1. Apri MP3 diretto</a>`
+        : `<a class="btn btn-primary btn-sm" href="${parsed.cleanUrl}" target="_blank" rel="noopener">1. Apri su Suno (⋮ → Download Audio)</a>`;
+      showLinkFallback(`
+        <div><strong>Link Suno riconosciuto!</strong> Il browser blocca il download automatico diretto senza server ponte.</div>
+        <div class="link-feedback-actions">
+          ${dlHtml}
+          <button class="btn btn-secondary btn-sm" type="button" id="fb-go-file">2. Carica l’MP3 scaricato</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="fb-go-rec">Oppure Registra live</button>
+        </div>
+        <small style="color:var(--text-muted)">Vuoi i link Suno automatici in 1 click? Attiva il Worker gratuito in <code>backend-bridge/cloudflare-worker/</code> e incolla l’URL qui sotto.</small>
+      `);
+      const goFile = $('fb-go-file');
+      const goRec = $('fb-go-rec');
+      if (goFile) goFile.addEventListener('click', () => setImportTab('file'));
+      if (goRec) goRec.addEventListener('click', () => setImportTab('record'));
+      return;
+    }
+
+    if (parsed.platform === 'youtube') {
+      showLinkFallback(`
+        <div><strong>Link YouTube riconosciuto!</strong> YouTube non permette ai browser di estrarre l’MP3 direttamente senza server ponte. Hai 2 strade velocissime:</div>
+        <div class="link-feedback-actions">
+          <button class="btn btn-primary btn-sm" type="button" id="fb-go-rec">🎙 Registra mentre la ascolti</button>
+          <button class="btn btn-secondary btn-sm" type="button" id="fb-go-file">🎵 Ho già l’MP3</button>
+        </div>
+        <small style="color:var(--text-muted)">Per convertire i link YouTube automaticamente (con AI <code>basic-pitch</code>), avvia il ponte pronto in <code>backend-bridge/python-backend/</code> e inserisci l’URL qui sotto.</small>
+      `);
+      const goFile = $('fb-go-file');
+      const goRec = $('fb-go-rec');
+      if (goFile) goFile.addEventListener('click', () => setImportTab('file'));
+      if (goRec) goRec.addEventListener('click', () => setImportTab('record'));
+      return;
+    }
+
+    showLinkFallback('Il link diretto è bloccato dalle policy CORS del sito. Scarica il file audio sul dispositivo e caricalo nella scheda <strong>File Audio</strong>.');
+  }
+
+  async function testBridgeUrl() {
+    const url = $('bridge-url-input').value.trim().replace(/\/+$/, '');
+    const status = $('bridge-status');
+    if (!url) {
+      prefs = S.savePrefs({ bridgeUrl: '' });
+      status.textContent = 'Server ponte rimosso.';
+      return;
+    }
+    status.textContent = 'Verifica in corso...';
+    try {
+      const resp = await fetch(`${url}/api/health`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      prefs = S.savePrefs({ bridgeUrl: url });
+      status.textContent = `Connesso! (${(data.supports || ['audio']).join(', ')})`;
+      showToast('Server ponte collegato!');
+    } catch (err) {
+      status.textContent = `Non raggiungibile: ${err.message}`;
+    }
+  }
+
+  function stopRecordingIfActive(processResult = true) {
+    if (recRafId) { cancelAnimationFrame(recRafId); recRafId = null; }
+    if (recTimerId) { clearInterval(recTimerId); recTimerId = null; }
+    $('rec-dot').classList.add('hidden');
+    $('btn-rec-toggle').textContent = '⏺ Inizia Registrazione';
+    $('btn-rec-toggle').classList.remove('btn-rec-active');
+    $('rec-meter-fill').style.width = '0%';
+
+    const recorder = mediaRecorder;
+    mediaRecorder = null;
+    if (recorder && recorder.state !== 'inactive') {
+      recorder._shouldProcess = processResult;
+      try { recorder.stop(); } catch (_) {}
+    } else if (recStream) {
+      recStream.getTracks().forEach((t) => t.stop());
+      recStream = null;
+    }
+    if (recCtx) {
+      try { recCtx.close(); } catch (_) {}
+      recCtx = null;
+    }
+  }
+
+  async function toggleRecording() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      stopRecordingIfActive(true);
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showToast('Registrazione audio non supportata su questo browser (richiede HTTPS).', 3500);
+      return;
+    }
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      recChunks = [];
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+      const recRef = mimeType ? new MediaRecorder(recStream, { mimeType }) : new MediaRecorder(recStream);
+      mediaRecorder = recRef;
+      recRef._shouldProcess = true;
+      recRef.ondataavailable = (e) => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+      recRef.onstop = async () => {
+        const shouldProcess = recRef._shouldProcess !== false;
+        if (recStream) { recStream.getTracks().forEach((t) => t.stop()); recStream = null; }
+        if (shouldProcess && recChunks.length > 0) {
+          const blob = new Blob(recChunks, { type: mimeType || 'audio/webm' });
+          await runTranscriptionOnBlob(blob, 'Registrazione Piano', 'Registrata dal microfono');
+        }
+      };
+      recRef.start();
+      recStartMs = Date.now();
+      $('rec-dot').classList.remove('hidden');
+      $('btn-rec-toggle').textContent = '⏹ Ferma & Converti';
+      $('btn-rec-toggle').classList.add('btn-rec-active');
+      recTimerId = setInterval(() => {
+        $('rec-timer').textContent = M.formatTime((Date.now() - recStartMs) / 1000);
+      }, 250);
+
+      // Live meter during recording
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      recCtx = new AudioCtx();
+      const src = recCtx.createMediaStreamSource(recStream);
+      const analyser = recCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+      const data = new Float32Array(analyser.fftSize);
+      const meterLoop = () => {
+        if (!mediaRecorder || mediaRecorder.state !== 'recording') return;
+        analyser.getFloatTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+        const rms = Math.sqrt(sum / data.length);
+        $('rec-meter-fill').style.width = `${Math.min(100, Math.round(rms * 420))}%`;
+        recRafId = requestAnimationFrame(meterLoop);
+      };
+      meterLoop();
+    } catch (err) {
+      showToast(`Microfono non disponibile: ${err.message}`, 3500);
+    }
+  }
+
   /* ==================== WIRING EVENTI ==================== */
   function bindEvents() {
     // Home buttons
@@ -586,16 +1008,100 @@
 
     // Modal closes
     document.querySelectorAll('[data-close-modal]').forEach((el) => {
-      el.addEventListener('click', () => closeModal(el.dataset.closeModal));
+      el.addEventListener('click', () => {
+        if (el.dataset.closeModal === 'modal-audio-import') {
+          stopAudioPreview();
+          stopRecordingIfActive(false);
+        }
+        closeModal(el.dataset.closeModal);
+      });
     });
 
     // Add modal actions
+    $('add-link').addEventListener('click', () => openAudioImportModal('link'));
+    $('add-audio').addEventListener('click', () => openAudioImportModal('file'));
     $('add-manual').addEventListener('click', () => {
       closeModal('modal-add');
       openEditorForSong(null);
     });
     $('add-midi').addEventListener('click', () => $('file-midi-input').click());
     $('add-json').addEventListener('click', () => $('file-json-input').click());
+
+    // Audio / Link import modal events
+    document.querySelectorAll('.import-tab').forEach((btn) => {
+      btn.addEventListener('click', () => setImportTab(btn.dataset.importTab));
+    });
+    $('btn-parse-link').addEventListener('click', handleAnalyzeLink);
+    $('btn-bridge-test').addEventListener('click', testBridgeUrl);
+    $('btn-pick-audio-file').addEventListener('click', () => $('audio-file-input').click());
+    $('audio-file-input').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const cleanTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      await runTranscriptionOnBlob(file, cleanTitle || 'Canzone Audio', 'File Audio');
+    });
+    $('btn-rec-toggle').addEventListener('click', toggleRecording);
+
+    document.querySelectorAll('[data-tr-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        trMode = btn.dataset.trMode;
+        document.querySelectorAll('[data-tr-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+    document.querySelectorAll('[data-tr-density]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        trDensity = btn.dataset.trDensity;
+        document.querySelectorAll('[data-tr-density]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    $('btn-audio-recalc').addEventListener('click', async () => {
+      if (!pendingAudioBlob) return;
+      const title = $('audio-res-title').value.trim() || pendingAudioTitleHint;
+      await runTranscriptionOnBlob(pendingAudioBlob, title, pendingAudioSong ? pendingAudioSong.artist : 'Audio + Karaoke');
+    });
+    $('btn-audio-preview').addEventListener('click', () => {
+      if (!pendingAudioSong) return;
+      if (audioPreviewEl || audioPreviewTimer) {
+        stopAudioPreview();
+        return;
+      }
+      audio.unlock();
+      $('btn-audio-preview').textContent = '⏹ Stop';
+      if (pendingAudioBlob) {
+        audioPreviewEl = new Audio(URL.createObjectURL(pendingAudioBlob));
+        audioPreviewEl.volume = 0.25;
+        audioPreviewEl.play().catch(() => {});
+      }
+      const previewEnd = Math.min(10, M.getSongDuration(pendingAudioSong));
+      const ids = [];
+      for (const n of pendingAudioSong.notes) {
+        if (n.time > previewEnd) break;
+        ids.push(setTimeout(() => audio.playNote(n.midi, n.duration, n.velocity, 'guide'), Math.round(n.time * 1000)));
+      }
+      audioPreviewTimer = setTimeout(() => {
+        ids.forEach(clearTimeout);
+        stopAudioPreview();
+      }, Math.round(previewEnd * 1000) + 400);
+    });
+    const finalizeAudioSave = async (openInEditor) => {
+      if (!pendingAudioSong) return;
+      stopAudioPreview();
+      pendingAudioSong.title = $('audio-res-title').value.trim() || pendingAudioSong.title;
+      if (pendingAudioBlob && pendingAudioSong.karaokeAudio && PBT.idbStore) {
+        await PBT.idbStore.putAudio(pendingAudioSong.karaokeAudio.blobKey, pendingAudioBlob);
+      }
+      const saved = S.saveSong(pendingAudioSong);
+      pendingAudioSong = null;
+      pendingAudioBlob = null;
+      closeModal('modal-audio-import');
+      renderLibrary();
+      if (openInEditor) openEditorForSong(saved);
+      else openSongInPlay(saved);
+    };
+    $('btn-audio-edit').addEventListener('click', () => finalizeAudioSave(true));
+    $('btn-audio-save-play').addEventListener('click', () => finalizeAudioSave(false));
 
     $('file-midi-input').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
@@ -752,6 +1258,16 @@
     wireVol('vol-guide', 'vol-guide-val', 'guideVolume', (v) => audio.setGuideVolume(v));
     wireVol('vol-user', 'vol-user-val', 'userVolume', (v) => audio.setUserVolume(v));
     wireVol('vol-metro', 'vol-metro-val', 'metroVolume', (v) => audio.setMetronomeVolume(v));
+    wireVol('vol-karaoke', 'vol-karaoke-val', 'karaokeVolume', (v) => audio.setKaraokeVolume(v));
+    $('karaoke-offset').addEventListener('input', (e) => {
+      const ms = parseInt(e.target.value, 10) || 0;
+      $('karaoke-offset-val').textContent = `${ms}ms`;
+      engine.setKaraokeOffset(ms);
+      if (currentSong && currentSong.karaokeAudio) {
+        currentSong.karaokeAudio.offsetMs = ms;
+        if (!String(currentSong.id).startsWith('demo-')) S.saveSong(currentSong);
+      }
+    });
 
     const wireOptGroup = (id, prefKey) => {
       $(id).querySelectorAll('.opt-btn').forEach((btn) => {

@@ -1,10 +1,11 @@
-# Pianoforte Blu Tenue — Web App PWA (`app/` — `v0.1.5`)
+# Pianoforte Blu Tenue — Web App PWA (`app/` — `v0.3.0`)
 
 Web App statica **zero-dipendenze** installabile su schermata Home (**Android** e **iPhone/iPad**), ottimizzata per la **Modalità Leggio** su pianoforte reale.
 
-## Funzionalità incluse (`v0.1.5`)
-- **Microfono Piano Reale (senza cavi):** pulsante `🎤 MIC` nella barra Play con calibrazione rumore `0.6s`, rilevamento **accordi e ribattuti** in `WAIT` mode (FFT armonica) + **pitch libero** (YIN/autocorrelazione), anti-feedback automatico, slider sensibilità e riduzione eco opzionale.
-- **Note di Fuoco Sceniche (`<canvas>` 60fps):** sfondo nero OLED `#000000` con barre infuocate animate (lingue di fiamma, nucleo incandescente, braci e scintille all'impatto). 3 stili: **Fuoco Vivo**, **Blu Tenue** e **Per Nota**.
+## Funzionalità incluse (`v0.3.0`)
+- **Import Link Suno / YouTube, File Audio & Registrazione:** estrazione melodia (`Solo Melodia` / `Melodia + Basso`, 3 difficoltà) direttamente nel browser (`FFT Radix-2 + stima BPM`), **storage offline `IndexedDB`** e **base karaoke con voce lieve (`30%` default)** sincronizzata con `WAIT` (fade anti-click `18ms`) e velocità `preservesPitch`. Supporta server ponte opzionale in `../backend-bridge/`.
+- **Microfono Piano Reale potenziato (senza cavi):** CTA rapida 1-tap **`🎤 Attiva Microfono`** + pulsante `MIC` in alto; calibrazione robusta (30° percentile), RMS veloce per tasti leggeri, **YIN full-resolution + fallback FFT acuti (`>C5`)**, rilevamento **accordi e ribattuti** in `WAIT` mode con mappe persistenti e **feedback tasti dal vivo anche in pausa**.
+- **Grafica stile Patrik Pietschmann (senza mani):** sfondo nero puro `#000000`, numeri di battuta a sinistra, barre arrotondate luminose, **nebulosa volumetrica**, **polvere di stelle e scie verticali**, **bloom bianco incandescente che illumina i tasti avorio**. 4 stili: **Blu & Viola** (default), **Viola Pietschmann**, **Fuoco & Braci** e **Per Nota**.
 - **Schermo Intero (`⛶`):** Fullscreen nativo su Android/PC + Vista Pulita su iPhone Safari.
 - **Libreria con 4 brani demo pronti:** *Inno alla Gioia*, *Per Elisa*, *Tanti Auguri a Te* (con testi karaoke) e *Preludio in Do Maggiore (BWV 846 — Estratto)*.
 - **Palco Nero OLED (`#000000`) a 60fps (`<canvas>`):** note a cascata proporzionali alla durata, tastiera interattiva multi-touch, **marcatore `Do4`** in blu tenue, auto-zoom per smartphone/tablet e `Screen Wake Lock`.
@@ -20,10 +21,12 @@ Web App statica **zero-dipendenze** installabile su schermata Home (**Android** 
 - `js/music.js`: teoria musicale, parser manuale, colori e formattazione.
 - `js/demos.js`: dataset dei 4 brani demo in formato `SongJSON v1.0`.
 - `js/midi-parser.js`: parser binario Standard MIDI File (Type 0 e Type 1).
+- `js/idb-store.js`: storage offline `IndexedDB` per file audio karaoke.
+- `js/audio-transcriber.js`: parser URL Suno/YouTube + trascrittore Audio → Note client-side (FFT Radix-2 + stima BPM + somma armonica).
 - `js/storage.js`: salvataggio locale brani, preferenze e statistiche.
 - `js/audio.js`: sintetizzatore pianoforte multi-armonico Web Audio con bus separati e metronomo.
-- `js/mic-detector.js`: ascolto live dal pianoforte reale via microfono (FFT armonica per `WAIT`/accordi + YIN pitch detection, zero cavi).
-- `js/renderer.js`: motore grafico `<canvas>` 60fps con note di fuoco animate e tastiera adattiva.
+- `js/mic-detector.js`: ascolto live potenziato dal pianoforte reale via microfono (30° percentile + YIN + FFT acuti + accordi/ribattuti `WAIT`).
+- `js/renderer.js`: motore grafico `<canvas>` 60fps stile Patrik Pietschmann (senza mani, tastiera avorio, nebulosa, scintille, bloom).
 - `js/engine.js`: Master Clock `AudioContext.currentTime`, `Wait`/`Flow`, input touch/PC/Web MIDI e Wake Lock.
 - `js/app.js`: controller UI e Service Worker.
 

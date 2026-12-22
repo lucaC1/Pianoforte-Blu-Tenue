@@ -45,6 +45,8 @@
       this.lastBeatIndex = -1;
       this.lastLyricText = '';
       this.lastReportedSec = -1;
+      this.karaokeOffsetMs = 0;
+      this.wasWaitingKaraoke = false;
       this.countInTimer = null;
       this.wakeLock = null;
       this.midiAccess = null;
@@ -176,14 +178,32 @@
       }
     }
 
-    loadSong(song) {
+    async loadSong(song) {
       this.song = song;
       this.duration = M.getSongDuration(song);
+      this.karaokeOffsetMs = (song && song.karaokeAudio && Number(song.karaokeAudio.offsetMs)) || 0;
+      this.audio.clearKaraoke();
       this.renderer.updateRange(song);
       this.rebuildSteps();
       this.resetPlaybackState();
       if (this.cb.onTime) this.cb.onTime(0, this.duration);
       this.updateLyric(0);
+
+      let hasKaraoke = false;
+      if (song && song.karaokeAudio && song.karaokeAudio.blobKey && PBT.idbStore) {
+        const blob = await PBT.idbStore.getAudio(song.karaokeAudio.blobKey);
+        if (blob && this.song === song) {
+          hasKaraoke = this.audio.loadKaraokeBlob(blob);
+        }
+      }
+      if (this.cb.onKaraokeState) this.cb.onKaraokeState(hasKaraoke, this.karaokeOffsetMs);
+    }
+
+    setKaraokeOffset(ms) {
+      this.karaokeOffsetMs = Math.max(-1000, Math.min(1000, Number(ms) || 0));
+      if (this.isPlaying && this.waitingMidis.size === 0) {
+        this.audio.syncKaraokeTime(this.songTime, this.speed, this.karaokeOffsetMs);
+      }
     }
 
     setOptions(opts) {
@@ -214,6 +234,9 @@
       const clamped = Math.max(0.25, Math.min(1.5, Number(rate) || 1));
       this.speed = clamped;
       this.reanchorClock();
+      if (this.isPlaying && this.waitingMidis.size === 0) {
+        this.audio.syncKaraokeTime(this.songTime, this.speed, this.karaokeOffsetMs);
+      }
     }
 
     rebuildSteps() {
@@ -249,6 +272,8 @@
       this.maxCombo = 0;
       this.lastBeatIndex = -1;
       this.lastLyricText = '';
+      this.wasWaitingKaraoke = false;
+      this.audio.pauseKaraokeSmooth();
       this.audio.stopAll();
       if (this.cb.onPlayState) this.cb.onPlayState(false);
       if (this.cb.onStatus) this.cb.onStatus('', '');
@@ -323,12 +348,16 @@
     startPlayingNow() {
       this.isPlaying = true;
       this.reanchorClock();
+      if (this.waitingMidis.size === 0) {
+        this.audio.playKaraokeAt(this.songTime, this.speed, this.karaokeOffsetMs);
+      }
       if (this.cb.onPlayState) this.cb.onPlayState(true);
     }
 
     pause() {
       this.cancelCountIn();
       this.isPlaying = false;
+      this.audio.pauseKaraokeSmooth();
       this.audio.stopAll();
       if (this.cb.onPlayState) this.cb.onPlayState(false);
     }
@@ -349,6 +378,9 @@
       this.songTime = clamped;
       this.syncStepIndexToTime(clamped);
       this.reanchorClock();
+      if (this.isPlaying && this.waitingMidis.size === 0) {
+        this.audio.playKaraokeAt(this.songTime, this.speed, this.karaokeOffsetMs);
+      }
       if (this.cb.onTime) this.cb.onTime(this.songTime, this.duration);
       this.updateLyric(this.songTime);
     }
@@ -385,7 +417,10 @@
               this.stepIndex++;
               this.matchedInCurrentStep.clear();
               this.waitingMidis.clear();
-              if (this.isPlaying) this.reanchorClock();
+              if (this.isPlaying) {
+                this.reanchorClock();
+                this.audio.playKaraokeAt(this.songTime, this.speed, this.karaokeOffsetMs);
+              }
             } else if (this.waitingMidis.size > 0) {
               this.announceWaiting();
             }
@@ -493,6 +528,8 @@
                 this.songTime = step.time;
                 this.anchorSongTime = step.time;
                 this.anchorClockTime = now;
+                this.audio.pauseKaraokeSmooth();
+                this.wasWaitingKaraoke = true;
                 this.announceWaiting();
               } else {
                 this.stepIndex++;
@@ -505,6 +542,15 @@
           } else {
             this.songTime = nextTime;
           }
+          if (this.wasWaitingKaraoke && this.waitingMidis.size === 0) {
+            this.wasWaitingKaraoke = false;
+            this.audio.playKaraokeAt(this.songTime, this.speed, this.karaokeOffsetMs);
+          } else {
+            this.audio.syncKaraokeTime(this.songTime, this.speed, this.karaokeOffsetMs);
+          }
+        } else {
+          this.audio.pauseKaraokeSmooth();
+          this.wasWaitingKaraoke = true;
         }
 
         // Play guide piano notes (in Wait mode, skip the paused practice-hand step)

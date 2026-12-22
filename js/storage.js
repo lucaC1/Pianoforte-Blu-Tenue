@@ -13,6 +13,7 @@
     guideVolume: 0.75,
     userVolume: 0.9,
     metroVolume: 0,
+    karaokeVolume: 0.30,
     handFilter: 'both',
     rangePreset: 'auto',
     labelStyle: 'it',
@@ -20,7 +21,8 @@
     countIn: false,
     micSensitivity: 1.0,
     micEchoCancel: false,
-    preferMic: false
+    preferMic: false,
+    bridgeUrl: ''
   };
 
   function readJson(key, fallback) {
@@ -72,8 +74,12 @@
   }
 
   function deleteSong(id) {
-    const list = getUserSongs().filter((s) => s.id !== id);
-    writeJson(SONGS_KEY, list);
+    const list = getUserSongs();
+    const target = list.find((s) => s.id === id);
+    if (target && target.karaokeAudio && target.karaokeAudio.blobKey && PBT.idbStore) {
+      PBT.idbStore.deleteAudio(target.karaokeAudio.blobKey).catch(() => {});
+    }
+    writeJson(SONGS_KEY, list.filter((s) => s.id !== id));
   }
 
   function getPrefs() {

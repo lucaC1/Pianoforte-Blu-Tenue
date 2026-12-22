@@ -11,10 +11,17 @@
       this.guideGain = null;
       this.userGain = null;
       this.metroGain = null;
+      this.karaokeGain = null;
+      this.karaokeEl = null;
+      this.karaokeSrcNode = null;
+      this.karaokeUrl = null;
+      this.karaokeLoaded = false;
+      this.karaokePauseTimer = null;
       this.activeVoices = new Map(); // midi -> { stop() }
       this.guideVol = 0.75;
       this.userVol = 0.9;
       this.metroVol = 0;
+      this.karaokeVol = 0.30;
     }
 
     ensureContext() {
@@ -42,9 +49,13 @@
       this.metroGain = this.ctx.createGain();
       this.metroGain.gain.value = 1.0;
 
+      this.karaokeGain = this.ctx.createGain();
+      this.karaokeGain.gain.value = this.karaokeVol;
+
       this.guideGain.connect(compressor);
       this.userGain.connect(compressor);
       this.metroGain.connect(compressor);
+      this.karaokeGain.connect(this.master);
       compressor.connect(this.master);
       this.master.connect(this.ctx.destination);
 
@@ -94,6 +105,136 @@
 
     setMetronomeVolume(v) {
       this.metroVol = Math.max(0, Math.min(1, Number(v) || 0));
+    }
+
+    setKaraokeVolume(v) {
+      this.karaokeVol = Math.max(0, Math.min(1, Number(v) || 0));
+      if (this.karaokeGain && this.ctx && this.karaokeSrcNode) {
+        this.karaokeGain.gain.setTargetAtTime(this.karaokeVol, this.ctx.currentTime, 0.015);
+      } else if (this.karaokeEl) {
+        this.karaokeEl.volume = this.karaokeVol;
+      }
+    }
+
+    loadKaraokeBlob(blob) {
+      this.clearKaraoke();
+      if (!blob) return false;
+      const url = URL.createObjectURL(blob);
+      this.karaokeUrl = url;
+      const el = new Audio();
+      el.preload = 'auto';
+      el.src = url;
+      el.preservesPitch = true;
+      el.webkitPreservesPitch = true;
+      el.mozPreservesPitch = true;
+      this.karaokeEl = el;
+      this.karaokeLoaded = true;
+
+      // Connect through Web Audio gain node when possible for click-free WAIT fades
+      const ctx = this.ensureContext();
+      if (ctx) {
+        try {
+          this.karaokeSrcNode = ctx.createMediaElementSource(el);
+          this.karaokeSrcNode.connect(this.karaokeGain);
+          el.volume = 1.0;
+          this.karaokeGain.gain.setValueAtTime(this.karaokeVol, ctx.currentTime);
+        } catch (_) {
+          this.karaokeSrcNode = null;
+          el.volume = this.karaokeVol;
+        }
+      } else {
+        el.volume = this.karaokeVol;
+      }
+      return true;
+    }
+
+    clearKaraoke() {
+      if (this.karaokePauseTimer) {
+        clearTimeout(this.karaokePauseTimer);
+        this.karaokePauseTimer = null;
+      }
+      if (this.karaokeEl) {
+        try {
+          this.karaokeEl.pause();
+          this.karaokeEl.src = '';
+        } catch (_) {}
+        this.karaokeEl = null;
+      }
+      if (this.karaokeSrcNode) {
+        try { this.karaokeSrcNode.disconnect(); } catch (_) {}
+        this.karaokeSrcNode = null;
+      }
+      if (this.karaokeUrl) {
+        try { URL.revokeObjectURL(this.karaokeUrl); } catch (_) {}
+        this.karaokeUrl = null;
+      }
+      this.karaokeLoaded = false;
+    }
+
+    hasKaraoke() {
+      return this.karaokeLoaded && !!this.karaokeEl;
+    }
+
+    playKaraokeAt(songSec, rate = 1, offsetMs = 0) {
+      if (!this.hasKaraoke()) return;
+      if (this.karaokePauseTimer) {
+        clearTimeout(this.karaokePauseTimer);
+        this.karaokePauseTimer = null;
+      }
+      const el = this.karaokeEl;
+      const targetTime = Math.max(0, songSec + (offsetMs || 0) / 1000);
+      el.preservesPitch = true;
+      el.webkitPreservesPitch = true;
+      el.playbackRate = Math.max(0.5, Math.min(1.5, rate || 1));
+
+      if (Number.isFinite(el.duration) && targetTime >= el.duration) return;
+      if (Math.abs(el.currentTime - targetTime) > 0.12) {
+        try { el.currentTime = targetTime; } catch (_) {}
+      }
+
+      if (this.karaokeGain && this.ctx && this.karaokeSrcNode) {
+        const now = this.ctx.currentTime;
+        this.karaokeGain.gain.cancelScheduledValues(now);
+        this.karaokeGain.gain.setValueAtTime(Math.max(0.0001, this.karaokeGain.gain.value), now);
+        this.karaokeGain.gain.linearRampToValueAtTime(this.karaokeVol, now + 0.018);
+      } else {
+        el.volume = this.karaokeVol;
+      }
+
+      if (el.paused) {
+        el.play().catch(() => {});
+      }
+    }
+
+    pauseKaraokeSmooth() {
+      if (!this.hasKaraoke()) return;
+      const el = this.karaokeEl;
+      if (el.paused) return;
+      if (this.karaokeGain && this.ctx && this.karaokeSrcNode) {
+        const now = this.ctx.currentTime;
+        this.karaokeGain.gain.cancelScheduledValues(now);
+        this.karaokeGain.gain.setValueAtTime(Math.max(0.0001, this.karaokeGain.gain.value), now);
+        this.karaokeGain.gain.linearRampToValueAtTime(0.0001, now + 0.018);
+        clearTimeout(this.karaokePauseTimer);
+        this.karaokePauseTimer = setTimeout(() => {
+          try { el.pause(); } catch (_) {}
+          this.karaokePauseTimer = null;
+        }, 22);
+      } else {
+        try { el.pause(); } catch (_) {}
+      }
+    }
+
+    syncKaraokeTime(songSec, rate = 1, offsetMs = 0) {
+      if (!this.hasKaraoke() || this.karaokeEl.paused) return;
+      const el = this.karaokeEl;
+      const targetTime = Math.max(0, songSec + (offsetMs || 0) / 1000);
+      if (Math.abs(el.playbackRate - rate) > 0.01) {
+        el.playbackRate = Math.max(0.5, Math.min(1.5, rate || 1));
+      }
+      if (Math.abs(el.currentTime - targetTime) > 0.16) {
+        try { el.currentTime = targetTime; } catch (_) {}
+      }
     }
 
     createPianoVoice(midi, velocity, bus, autoReleaseSec = null) {
