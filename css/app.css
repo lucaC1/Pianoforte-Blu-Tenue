@@ -138,6 +138,11 @@
   box-shadow: 0 0 24px rgba(124, 185, 232, 0.28);
   flex-shrink: 0;
   background: var(--bg-deep);
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+.mascot-frame:hover {
+  transform: scale(1.04);
 }
 .mascot-frame img {
   width: 100%;
@@ -759,6 +764,37 @@
   color: #FDBA74;
 }
 
+.voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(18, 26, 42, 0.85);
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.voice-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+.voice-btn.active {
+  background: rgba(56, 189, 248, 0.20);
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #E0F2FE;
+}
+.voice-btn.is-muted {
+  opacity: 0.58;
+  color: var(--text-muted);
+}
+
 .mic-btn {
   display: inline-flex;
   align-items: center;
@@ -1178,6 +1214,11 @@ button.add-card:hover {
   border: 3px solid rgba(124, 185, 232, 0.62);
   box-shadow: 0 0 32px rgba(124, 185, 232, 0.36), 0 0 58px rgba(167, 139, 250, 0.22);
   background: var(--bg-deep);
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+.summary-mascot-img:hover {
+  transform: scale(1.04);
 }
 .summary-quote-box {
   flex: 1 1 auto;
@@ -1545,6 +1586,59 @@ button.add-card:hover {
   gap: 10px;
 }
 
+/* ==================== LIGHTBOX IMMAGINE PROFILO (STILE WHATSAPP) ==================== */
+.avatar-backdrop {
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(6px);
+}
+.avatar-lightbox {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: min(92vw, 560px);
+  max-height: 92dvh;
+  animation: avatarZoomIn 0.18s ease-out;
+}
+.avatar-lightbox img {
+  width: min(88vw, 76dvh, 520px);
+  height: min(88vw, 76dvh, 520px);
+  object-fit: cover;
+  border-radius: 20px;
+  border: 2px solid rgba(124, 185, 232, 0.55);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72), 0 0 36px rgba(124, 185, 232, 0.24);
+  background: var(--bg-deep);
+}
+.avatar-close-btn {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  font-size: 1.3rem;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.avatar-caption {
+  color: #E2E8F0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+@keyframes avatarZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 780px) {
   .form-grid {
@@ -1593,10 +1687,12 @@ button.add-card:hover {
   .input-badge {
     display: none;
   }
+  .voice-txt,
   .mic-txt,
   .mic-meter {
     display: none;
   }
+  .voice-btn,
   .mic-btn {
     padding: 0 8px;
   }

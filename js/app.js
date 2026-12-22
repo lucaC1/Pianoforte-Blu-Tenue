@@ -23,7 +23,7 @@
   let toastTimer = null;
 
   // Audio / Suno / YouTube import state
-  let trMode = 'melody';
+  let trMode = 'both';
   let trDensity = 'balanced';
   let pendingAudioBlob = null;
   let pendingAudioMime = 'audio/mpeg';
@@ -39,6 +39,7 @@
   let recStartMs = 0;
   let recTimerId = null;
   let lastQuoteIdx = -1;
+  let lastVoiceVol = (prefs.karaokeVolume !== undefined && prefs.karaokeVolume > 0) ? prefs.karaokeVolume : 0.30;
 
   const MINDFLAYER_QUOTES = [
     'Impeccabile come uno smoking in blu tenue: ogni nota era tagliata su misura per i tuoi tasti.',
@@ -430,8 +431,10 @@
     $('vol-metro').value = prefs.metroVolume;
     $('vol-metro-val').textContent = `${Math.round(prefs.metroVolume * 100)}%`;
     const kVol = prefs.karaokeVolume !== undefined ? prefs.karaokeVolume : 0.30;
+    if (kVol > 0) lastVoiceVol = kVol;
     $('vol-karaoke').value = kVol;
     $('vol-karaoke-val').textContent = `${Math.round(kVol * 100)}%`;
+    updateVoiceButton();
     $('opt-countin').checked = !!prefs.countIn;
     $('mic-sens').value = prefs.micSensitivity;
     $('mic-sens-val').textContent = `${Math.round(prefs.micSensitivity * 100)}%`;
@@ -485,6 +488,18 @@
     $('play-topbar').classList.add('faded');
     $('play-reveal-handle').classList.remove('hidden');
     showToast('Vista pulita attiva! Su iPhone aggiungi alla Home per il vero schermo intero.', 3200);
+  }
+
+  function updateVoiceButton() {
+    const btn = $('btn-voice-toggle');
+    const icon = $('voice-icon');
+    if (!btn || !icon) return;
+    const kVol = prefs.karaokeVolume !== undefined ? prefs.karaokeVolume : 0.30;
+    const on = kVol > 0.001;
+    icon.textContent = on ? '🔊' : '🔇';
+    btn.classList.toggle('active', on);
+    btn.classList.toggle('is-muted', !on);
+    btn.title = on ? `Voce / base attiva (${Math.round(kVol * 100)}%) — clicca per togliere` : 'Voce / base spenta — clicca per riattivare';
   }
 
   function updateInputBadge(micActive, calibrating) {
@@ -627,8 +642,10 @@
         $('row-vol-karaoke').classList.toggle('hidden', !hasKaraoke);
         $('row-karaoke-offset').classList.toggle('hidden', !hasKaraoke);
         $('karaoke-hint').classList.toggle('hidden', !hasKaraoke);
+        $('btn-voice-toggle').classList.toggle('hidden', !hasKaraoke);
         $('karaoke-offset').value = String(offsetMs || 0);
         $('karaoke-offset-val').textContent = `${offsetMs || 0}ms`;
+        updateVoiceButton();
       },
       onComplete(stats) {
         if (currentSong) S.saveStats(currentSong.id, stats);
@@ -1184,6 +1201,17 @@
     $('btn-open-add').addEventListener('click', () => openModal('modal-add'));
     $('btn-empty-add').addEventListener('click', () => openModal('modal-add'));
 
+    // WhatsApp-style profile zoom on Mind Flayer mascot
+    document.querySelectorAll('.mascot-frame, .summary-mascot-img').forEach((el) => {
+      el.addEventListener('click', () => openModal('modal-avatar'));
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const avModal = $('modal-avatar');
+        if (avModal && !avModal.classList.contains('hidden')) closeModal('modal-avatar');
+      }
+    });
+
     // Modal closes
     document.querySelectorAll('[data-close-modal]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -1436,7 +1464,21 @@
     wireVol('vol-guide', 'vol-guide-val', 'guideVolume', (v) => audio.setGuideVolume(v));
     wireVol('vol-user', 'vol-user-val', 'userVolume', (v) => audio.setUserVolume(v));
     wireVol('vol-metro', 'vol-metro-val', 'metroVolume', (v) => audio.setMetronomeVolume(v));
-    wireVol('vol-karaoke', 'vol-karaoke-val', 'karaokeVolume', (v) => audio.setKaraokeVolume(v));
+    wireVol('vol-karaoke', 'vol-karaoke-val', 'karaokeVolume', (v) => {
+      if (v > 0.001) lastVoiceVol = v;
+      audio.setKaraokeVolume(v);
+      updateVoiceButton();
+    });
+    $('btn-voice-toggle').addEventListener('click', () => {
+      const cur = prefs.karaokeVolume !== undefined ? prefs.karaokeVolume : 0.30;
+      const next = cur > 0.001 ? 0 : (lastVoiceVol > 0.001 ? lastVoiceVol : 0.30);
+      prefs = S.savePrefs({ karaokeVolume: next });
+      audio.setKaraokeVolume(next);
+      $('vol-karaoke').value = next;
+      $('vol-karaoke-val').textContent = `${Math.round(next * 100)}%`;
+      updateVoiceButton();
+      resetTopbarFadeTimer();
+    });
     $('karaoke-offset').addEventListener('input', (e) => {
       const ms = parseInt(e.target.value, 10) || 0;
       $('karaoke-offset-val').textContent = `${ms}ms`;
