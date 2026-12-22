@@ -1184,6 +1184,17 @@
     $('btn-open-add').addEventListener('click', () => openModal('modal-add'));
     $('btn-empty-add').addEventListener('click', () => openModal('modal-add'));
 
+    // WhatsApp-style profile zoom on Mind Flayer mascot
+    document.querySelectorAll('.mascot-frame, .summary-mascot-img').forEach((el) => {
+      el.addEventListener('click', () => openModal('modal-avatar'));
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const avModal = $('modal-avatar');
+        if (avModal && !avModal.classList.contains('hidden')) closeModal('modal-avatar');
+      }
+    });
+
     // Modal closes
     document.querySelectorAll('[data-close-modal]').forEach((el) => {
       el.addEventListener('click', () => {

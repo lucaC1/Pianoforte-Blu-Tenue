@@ -13,20 +13,20 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="apple-touch-icon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="css/theme.css?v=0.3.7">
-  <link rel="stylesheet" href="css/app.css?v=0.3.7">
-  <script defer src="js/music.js?v=0.3.7"></script>
-  <script defer src="js/song-mindflayer.js?v=0.3.7"></script>
-  <script defer src="js/demos.js?v=0.3.7"></script>
-  <script defer src="js/midi-parser.js?v=0.3.7"></script>
-  <script defer src="js/idb-store.js?v=0.3.7"></script>
-  <script defer src="js/audio-transcriber.js?v=0.3.7"></script>
-  <script defer src="js/storage.js?v=0.3.7"></script>
-  <script defer src="js/audio.js?v=0.3.7"></script>
-  <script defer src="js/mic-detector.js?v=0.3.7"></script>
-  <script defer src="js/renderer.js?v=0.3.7"></script>
-  <script defer src="js/engine.js?v=0.3.7"></script>
-  <script defer src="js/app.js?v=0.3.7"></script>
+  <link rel="stylesheet" href="css/theme.css?v=0.3.8">
+  <link rel="stylesheet" href="css/app.css?v=0.3.8">
+  <script defer src="js/music.js?v=0.3.8"></script>
+  <script defer src="js/song-mindflayer.js?v=0.3.8"></script>
+  <script defer src="js/demos.js?v=0.3.8"></script>
+  <script defer src="js/midi-parser.js?v=0.3.8"></script>
+  <script defer src="js/idb-store.js?v=0.3.8"></script>
+  <script defer src="js/audio-transcriber.js?v=0.3.8"></script>
+  <script defer src="js/storage.js?v=0.3.8"></script>
+  <script defer src="js/audio.js?v=0.3.8"></script>
+  <script defer src="js/mic-detector.js?v=0.3.8"></script>
+  <script defer src="js/renderer.js?v=0.3.8"></script>
+  <script defer src="js/engine.js?v=0.3.8"></script>
+  <script defer src="js/app.js?v=0.3.8"></script>
 </head>
 <body>
   <!-- ======================== VIEW: HOME / LIBRERIA ======================== -->
@@ -34,7 +34,7 @@
     <div class="home-shell">
       <header class="hero">
         <div class="hero-brand">
-          <div class="mascot-frame">
+          <div class="mascot-frame" title="Clicca per ingrandire">
             <img src="mascot.png" alt="Mascotte Mind Flayer elegante blu tenue al pianoforte" width="96" height="96">
           </div>
           <div class="hero-text">
@@ -47,7 +47,7 @@
           <button id="btn-open-add" class="btn btn-primary btn-lg" type="button">
             <span class="btn-icon">+</span> Aggiungi Brano
           </button>
-          <span class="version-pill">v0.3.7</span>
+          <span class="version-pill">v0.3.8</span>
         </div>
       </header>
 
@@ -529,7 +529,7 @@
         <button class="icon-btn" type="button" data-close-modal="modal-summary" aria-label="Chiudi">×</button>
       </div>
       <div class="summary-mascot-wrap">
-        <img class="summary-mascot-img" src="mascot.png" alt="Mind Flayer elegante blu tenue al pianoforte" width="176" height="176">
+        <img class="summary-mascot-img" src="mascot.png" alt="Mind Flayer elegante blu tenue al pianoforte" width="176" height="176" title="Clicca per ingrandire">
         <div class="summary-quote-box">
           <blockquote id="sum-quote" class="summary-quote"></blockquote>
           <div class="summary-quote-sig">— Maestro Mind Flayer</div>
@@ -555,6 +555,16 @@
         <button id="btn-sum-slower" class="btn btn-secondary" type="button">Rallenta -15%</button>
         <button id="btn-sum-replay" class="btn btn-primary" type="button">Ripeti</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: ZOOM IMMAGINE PROFILO ======================== -->
+  <div id="modal-avatar" class="modal hidden" role="dialog" aria-modal="true" aria-label="Immagine profilo Mind Flayer">
+    <div class="modal-backdrop avatar-backdrop" data-close-modal="modal-avatar"></div>
+    <div class="avatar-lightbox">
+      <button class="icon-btn avatar-close-btn" type="button" data-close-modal="modal-avatar" aria-label="Chiudi">×</button>
+      <img src="mascot.png" alt="Maestro Mind Flayer elegante blu tenue al pianoforte">
+      <div class="avatar-caption">Maestro Mind Flayer</div>
     </div>
   </div>
 
